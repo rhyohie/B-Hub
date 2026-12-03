@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1084784581762",
+    "project_id": "b-hub-718ec",
+    "storage_bucket": "b-hub-718ec.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1084784581762:android:09ceadd21c36a69458289b",
+        "android_client_info": {
+          "package_name": "com.bhhub.bh_hub"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDvGAUmSkdfuna1s2DwNdnO7tRtiHB7EPs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

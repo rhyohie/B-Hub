@@ -1,0 +1,241 @@
+import 'package:flutter/material.dart';
+
+import '../../controllers/rooms_controller.dart';
+import '../../models/app_user.dart';
+import '../../models/room.dart';
+import '../../services/room_repository.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/format.dart';
+import '../../widgets/common.dart';
+
+/// Wireframe 4: Room Form (add or edit a room).
+class RoomFormScreen extends StatefulWidget {
+  const RoomFormScreen({
+    super.key,
+    required this.user,
+    required this.repo,
+    required this.controller,
+    this.room,
+  });
+
+  final AppUser user;
+  final RoomRepository repo;
+
+  /// Used to check that the room name is not already taken.
+  final RoomsController controller;
+
+  /// The room being edited, or null when adding a new room.
+  final Room? room;
+
+  @override
+  State<RoomFormScreen> createState() => _RoomFormScreenState();
+}
+
+class _RoomFormScreenState extends State<RoomFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _rent;
+  late final TextEditingController _tenant;
+  late final TextEditingController _email;
+  DateTime? _moveIn;
+  String? _dateError;
+  String? _saveError;
+  bool _busy = false;
+
+  bool get _editing => widget.room != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.room;
+    _name = TextEditingController(text: r?.name ?? '');
+    _rent = TextEditingController(text: r == null ? '' : r.monthlyRent.toStringAsFixed(2));
+    _tenant = TextEditingController(text: r?.tenantName ?? '');
+    _email = TextEditingController(text: r?.tenantEmail ?? '');
+    _moveIn = r?.moveInDate;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _rent.dispose();
+    _tenant.dispose();
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _moveIn ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (picked != null) {
+      setState(() {
+        _moveIn = picked;
+        _dateError = null;
+      });
+    }
+  }
+
+  double? _parseRent(String? text) =>
+      double.tryParse((text ?? '').replaceAll(',', '').trim());
+
+  Future<void> _save() async {
+    final valid = _formKey.currentState!.validate();
+    if (_moveIn == null) {
+      setState(() => _dateError = 'Select the move-in date.');
+    }
+    if (!valid || _moveIn == null) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final existing = widget.room;
+    final rent = _parseRent(_rent.text)!;
+    final email = _email.text.trim().toLowerCase();
+    final moveIn = dateOnly(_moveIn!);
+
+    final room = Room(
+      id: existing?.id ?? '',
+      ownerId: widget.user.uid,
+      name: _name.text.trim(),
+      tenantName: _tenant.text.trim(),
+      tenantEmail: email.isEmpty ? null : email,
+      monthlyRent: rent,
+      moveInDate: moveIn,
+      dueDate: existing?.dueDate ?? Room.firstDueDate(moveIn),
+      balance: existing?.balance ?? rent,
+    );
+
+    setState(() {
+      _busy = true;
+      _saveError = null;
+    });
+    try {
+      if (existing == null) {
+        await widget.repo.addRoom(room);
+      } else {
+        await widget.repo.updateRoom(room);
+      }
+      navigator.pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text(_editing ? 'Room updated.' : 'Room saved.')),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _saveError = 'Could not save the room. Check your connection and try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: bhAppBar(
+        context,
+        _editing ? 'Edit Room' : 'Add Room',
+        subtitle: 'Enter room and tenant details',
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _name,
+                  decoration: fieldDecoration('Room name or number', hint: 'Room 105'),
+                  validator: (value) {
+                    final v = value?.trim() ?? '';
+                    if (v.isEmpty) return 'Room name is required.';
+                    if (widget.controller.nameExists(v, exceptId: widget.room?.id)) {
+                      return 'A room with this name already exists.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _rent,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: fieldDecoration('Monthly rent (PHP)', hint: '2500'),
+                  validator: (value) {
+                    final rent = _parseRent(value);
+                    if (rent == null || rent <= 0) {
+                      return 'Enter a rent amount greater than zero.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _tenant,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: fieldDecoration('Tenant name'),
+                  validator: (value) => (value == null || value.trim().isEmpty)
+                      ? 'Tenant name is required.'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  decoration: fieldDecoration(
+                    'Tenant email (optional)',
+                    hint: 'Used to link the tenant\'s account',
+                  ),
+                  validator: (value) {
+                    final v = value?.trim() ?? '';
+                    if (v.isEmpty) return null;
+                    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)
+                        ? null
+                        : 'Enter a valid email address.';
+                  },
+                ),
+                const SizedBox(height: 16),
+                InkWell(
+                  onTap: _pickDate,
+                  child: InputDecorator(
+                    decoration: fieldDecoration(
+                      'Move-in date',
+                      errorText: _dateError,
+                      suffix: const Icon(Icons.calendar_today, size: 20),
+                    ),
+                    child: Text(_moveIn == null ? 'Select a date' : shortDate(_moveIn!)),
+                  ),
+                ),
+                if (_saveError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_saveError!, style: const TextStyle(color: AppTheme.overdue)),
+                ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.blue,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Save Room'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
