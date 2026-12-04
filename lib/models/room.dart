@@ -28,6 +28,8 @@ class Room {
     required this.moveInDate,
     required this.dueDate,
     required this.balance,
+    this.lastMeterReading = 0,
+    this.utilityCharges = 0,
   });
 
   final String id;
@@ -41,6 +43,8 @@ class Room {
   final DateTime moveInDate;
   final DateTime dueDate;
   final double balance;
+  final double lastMeterReading;
+  final double utilityCharges;
 
   /// The first rent due date is one month after the move-in date.
   static DateTime firstDueDate(DateTime moveIn) =>
@@ -62,20 +66,6 @@ class Room {
     return due.difference(today).inDays <= days;
   }
 
-  /// Copy of this room with a different balance or due date. Used by the
-  /// mock layer to show payments and utility charges on top of stored data.
-  Room copyWith({double? balance, DateTime? dueDate}) => Room(
-        id: id,
-        ownerId: ownerId,
-        name: name,
-        tenantName: tenantName,
-        tenantEmail: tenantEmail,
-        monthlyRent: monthlyRent,
-        moveInDate: moveInDate,
-        dueDate: dueDate ?? this.dueDate,
-        balance: balance ?? this.balance,
-      );
-
   factory Room.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? <String, dynamic>{};
     DateTime date(dynamic v) => v is Timestamp ? v.toDate() : DateTime.now();
@@ -90,29 +80,33 @@ class Room {
       moveInDate: date(d['moveInDate']),
       dueDate: date(d['dueDate']),
       balance: ((d['balance'] ?? 0) as num).toDouble(),
+      lastMeterReading: ((d['lastMeterReading'] ?? 0) as num).toDouble(),
+      utilityCharges: ((d['utilityCharges'] ?? 0) as num).toDouble(),
     );
   }
 
   /// Data written when a room is created.
   Map<String, dynamic> toNewMap() => {
-        'ownerId': ownerId,
-        'name': name,
-        'tenantName': tenantName,
-        'tenantEmail': tenantEmail,
-        'monthlyRent': monthlyRent,
-        'moveInDate': Timestamp.fromDate(moveInDate),
-        'dueDate': Timestamp.fromDate(dueDate),
-        'balance': balance,
-        'createdAt': FieldValue.serverTimestamp(),
-      };
+    'ownerId': ownerId,
+    'name': name,
+    'tenantName': tenantName,
+    'tenantEmail': tenantEmail,
+    'monthlyRent': monthlyRent,
+    'moveInDate': Timestamp.fromDate(moveInDate),
+    'dueDate': Timestamp.fromDate(dueDate),
+    'balance': balance,
+    'lastMeterReading': lastMeterReading,
+    'utilityCharges': utilityCharges,
+    'createdAt': FieldValue.serverTimestamp(),
+  };
 
   /// Data written when a room is edited. Balance and due date are not
   /// changed here because payments and utility charges manage them.
   Map<String, dynamic> toEditMap() => {
-        'name': name,
-        'tenantName': tenantName,
-        'tenantEmail': tenantEmail,
-        'monthlyRent': monthlyRent,
-        'moveInDate': Timestamp.fromDate(moveInDate),
-      };
+    'name': name,
+    'tenantName': tenantName,
+    'tenantEmail': tenantEmail,
+    'monthlyRent': monthlyRent,
+    'moveInDate': Timestamp.fromDate(moveInDate),
+  };
 }

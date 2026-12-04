@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/app_navigation.dart';
 import '../../controllers/rooms_controller.dart';
-import '../../mock/mock_store.dart';
 import '../../models/app_user.dart';
 import '../../services/room_repository.dart';
 import 'dashboard_screen.dart';
@@ -31,10 +30,7 @@ class _LandlordShellState extends State<LandlordShell> {
 
     return ChangeNotifierProvider<RoomsController>(
       // One shared Firestore listener for all four tabs.
-      create: (ctx) => RoomsController(
-        _repo.watchOwnerRooms(widget.user.uid),
-        mock: ctx.read<MockStore>(),
-      ),
+      create: (ctx) => RoomsController(_repo.watchOwnerRooms(widget.user.uid)),
       child: Scaffold(
         // IndexedStack keeps every tab alive so typed readings are not lost
         // when the landlord switches tabs.
@@ -44,17 +40,26 @@ class _LandlordShellState extends State<LandlordShell> {
             DashboardScreen(user: widget.user, repo: _repo),
             RoomsScreen(user: widget.user, repo: _repo),
             const ReadingsScreen(),
-            const RemindersScreen(),
+            RemindersScreen(ownerId: widget.user.uid),
           ],
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: nav.landlordTab,
           onDestinationSelected: nav.setLandlordTab,
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.meeting_room_outlined), label: 'Rooms'),
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.meeting_room_outlined),
+              label: 'Rooms',
+            ),
             NavigationDestination(icon: Icon(Icons.speed), label: 'Readings'),
-            NavigationDestination(icon: Icon(Icons.notifications_outlined), label: 'Reminders'),
+            NavigationDestination(
+              icon: Icon(Icons.notifications_outlined),
+              label: 'Reminders',
+            ),
           ],
         ),
       ),

@@ -3,11 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/app_navigation.dart';
 import '../../controllers/rooms_controller.dart';
-import '../../mock/mock_store.dart';
 import '../../models/app_user.dart';
 import '../../services/room_repository.dart';
-import 'my_balance_screen.dart';
 import 'notifications_screen.dart';
+import 'my_balance_screen.dart';
 
 /// Tenant interface with two tabs: My Balance and Notifications.
 class TenantShell extends StatelessWidget {
@@ -20,16 +19,14 @@ class TenantShell extends StatelessWidget {
     final nav = context.watch<AppNavigation>();
 
     return ChangeNotifierProvider<RoomsController>(
-      create: (ctx) => RoomsController(
-        RoomRepository().watchTenantRooms(user.email),
-        mock: ctx.read<MockStore>(),
-      ),
+      create: (ctx) =>
+          RoomsController(RoomRepository().watchTenantRooms(user.email)),
       child: Scaffold(
         body: IndexedStack(
           index: nav.tenantTab,
           children: [
             MyBalanceScreen(user: user),
-            const NotificationsScreen(),
+            NotificationsScreen(email: user.email),
           ],
         ),
         bottomNavigationBar: NavigationBar(

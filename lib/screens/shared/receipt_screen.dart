@@ -65,16 +65,13 @@ class ReceiptScreen extends StatelessWidget {
                   const Divider(height: 1),
                   KeyValueRow('Amount paid', peso(receipt.amountPaid)),
                   const Divider(height: 1),
-                  KeyValueRow('Remaining balance', peso(receipt.remainingBalance)),
+                  KeyValueRow(
+                    'Remaining balance',
+                    peso(receipt.remainingBalance),
+                  ),
                 ],
               ),
             ),
-            if (afterPayment) ...[
-              const SizedBox(height: 12),
-              const MockNotice(
-                'This receipt is kept on this device only. Saving receipts to Firebase is added in Milestone 4.',
-              ),
-            ],
             const SizedBox(height: 24),
             OutlinedButton(
               onPressed: () {

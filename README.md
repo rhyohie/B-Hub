@@ -1,7 +1,8 @@
 # BH Hub (BoardingHouse Hub) - Flutter + Firebase
 
-Milestone 3 build: all screens are built. Rooms and accounts use Firebase;
-payments, receipts, readings, and reminders use a clearly marked mock layer.
+Flutter rental-management app using Firebase Authentication and Cloud Firestore.
+Rooms, accounts, payments, receipts, meter readings, utility charges, and
+in-app reminders are persisted in Firestore.
 
 ## 1. Create the Flutter project
 
@@ -36,8 +37,12 @@ Android and Web). This creates `lib/firebase_options.dart`, which `main.dart`
 imports. Then run:
 
 ```
+firebase.cmd deploy --project b-hub-718ec --only firestore
 flutter run -d edge
 ```
+
+The deploy publishes the Firestore security rules and required composite
+indexes for the B-Hub Firebase project.
 
 (or select your Android emulator).
 
@@ -52,17 +57,18 @@ flutter run -d edge
 
 - `users/{uid}`: name, email, role (landlord or tenant), createdAt
 - `rooms/{roomId}`: ownerId, name, tenantName, tenantEmail, monthlyRent,
-  moveInDate, dueDate, balance, createdAt
+  moveInDate, dueDate, balance, utilityCharges, lastMeterReading, createdAt
+- `payments/{paymentId}` and `receipts/{receiptId}`: payment history and
+  immutable receipt details
+- `utilityBills/{billId}` and `meterReadings/{readingId}`: billing totals,
+  room usage, and allocated charges
+- `reminders/{reminderId}`: tenant-scoped in-app notification and send time
 
-Later steps add `payments`, `receipts`, `meterReadings`, `utilityBills`, and
-`reminders`, each linked to a room by `roomId`.
+## Screens and backend status
 
-## Screens and feature status (Milestone 3: frontend)
-
-All 11 agreed screens are built (11 of 11). Features that use Firebase are
-marked Connected. Features that use `lib/mock/mock_store.dart` are Mock: they
-work during the demo but are kept in memory only, and each of those screens
-shows an orange "MOCK DATA" banner.
+All 11 agreed screens are built (11 of 11), with the backend flows connected
+to Firestore. Reminders create in-app notification records; they do not send
+email, SMS, or push notifications.
 
 | Wireframe | Screen | Status |
 |-----------|--------|--------|
@@ -70,31 +76,33 @@ shows an orange "MOCK DATA" banner.
 | 2 | Landlord Dashboard | Connected (counts and lists from rooms) |
 | 3 | Rooms | Connected |
 | 4 | Room Form | Connected |
-| 5 | Record Payment | Mock (saving) |
-| 6 | Receipt Detail | Mock |
-| 7 | Log Meter Readings | Rooms connected, previous readings mock |
-| 8 | Utility Charge Summary | Calculation real, applying charges mock |
-| 9 | Reminders | Lists connected, sending mock |
-| 10 | My Balance | Room and balance connected, receipts and utility mock |
-| 11 | Notifications | Mock |
+| 5 | Record Payment | Connected (atomic payment, receipt, and balance update) |
+| 6 | Receipt Detail | Connected |
+| 7 | Log Meter Readings | Connected (last reading persisted) |
+| 8 | Utility Charge Summary | Connected (bill, readings, and balances updated atomically) |
+| 9 | Reminders | Connected (in-app reminders and send-time logs) |
+| 10 | My Balance | Connected (room balance, receipts, and utility charges) |
+| 11 | Notifications | Connected (tenant-scoped in-app reminders) |
 
-Extra screens: Room Details (Connected, receipts mock).
+Extra screens: Room Details (Connected, including persisted receipts).
 
-See `docs/BACKEND_AND_DATABASE.md` for the backend functions, the proposed
+See `docs/BACKEND_AND_DATABASE.md` for the backend functions, the
 Firestore collections, fields, identifiers, and relationships.
 
-## Try the demo flow
+## Try the app
 
-1. Register a Landlord, add two rooms with tenant names (Rooms tab, + button).
-2. Home > Record Payment > choose a room > Save Payment. The receipt opens and
-   the room becomes Paid.
-3. Readings tab: enter a total bill and new readings (the previous readings
-   are sample values) > Calculate Shares > Apply Charges.
-4. Reminders tab: Send Reminder for a room that is due soon or overdue.
+1. Register a Landlord, add rooms with tenant names and tenant email addresses.
+2. Home > Record Payment > choose a room > Save Payment. The payment, receipt,
+   and updated balance are saved together.
+3. Readings tab: enter a total bill and new readings > Calculate Shares > Apply
+   Charges. The utility bill, readings, and balance updates are saved together.
+   When adding a room, enter its current meter value as the starting reading
+   if the meter is already in use; blank means a new meter starting at 0.
+4. Reminders tab: Send Reminder for a room that is due soon or overdue. The
+   reminder appears in the linked tenant account's Notifications tab.
 5. Sign out, register a Tenant with the email you typed on the room, and sign
    in as Tenant. My Balance shows the balance and receipts, and Notifications
-   shows the reminder. (Mock data is shared only while the app keeps running,
-   so do not restart the app between steps 2 and 5.)
+   shows saved reminders. Data persists across app restarts.
 
 ## Code structure
 
@@ -103,11 +111,11 @@ lib/
   main.dart                app setup and providers
   theme/                   colors and theme from the wireframes
   models/                  Room, AppUser, Receipt, ReminderLog, utility models
-  services/                Firebase code (auth_service, room_repository)
+  services/                Firebase code (auth_service, room_repository,
+                           backend_repository)
   controllers/             state: RoomsController, AppNavigation (Provider)
-  mock/                    MockStore (mock backend for Milestone 3)
   logic/                   pure logic: utility_calculator
-  widgets/                 reusable widgets (InfoCard, StatusChip, MockNotice...)
+  widgets/                 reusable widgets (InfoCard, StatusChip...)
   screens/
     auth_gate.dart, login_screen.dart
     landlord/              dashboard, rooms, room form/detail, payment,
@@ -121,8 +129,9 @@ firestore.rules            security rules
 ```
 
 State handling: Provider with ChangeNotifier. `RoomsController` shares one
-Firestore listener across the tabs, `MockStore` holds the mock data, and
-`AppNavigation` remembers the open tab. Form state stays inside each form.
+Firestore listener across the tabs, and `AppNavigation` remembers the open tab.
+`BackendRepository` performs persisted backend operations. Form state stays
+inside each form.
 
 ## Notes
 

@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/rooms_controller.dart';
-import '../../mock/mock_store.dart';
 import '../../models/app_user.dart';
+import '../../models/receipt.dart';
 import '../../services/room_repository.dart';
+import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
@@ -36,13 +37,20 @@ class RoomDetailScreen extends StatelessWidget {
       builder: (context, _) {
         final matches = controller.rooms.where((r) => r.id == roomId);
         final room = matches.isEmpty ? null : matches.first;
-        final store = context.watch<MockStore>();
+        final backend = context.read<BackendRepository>();
         final now = DateTime.now();
 
         return Scaffold(
-          appBar: bhAppBar(context, room?.name ?? 'Room', subtitle: 'Room details'),
+          appBar: bhAppBar(
+            context,
+            room?.name ?? 'Room',
+            subtitle: 'Room details',
+          ),
           body: room == null
-              ? const MessageView('This room could not be found.', icon: Icons.search_off)
+              ? const MessageView(
+                  'This room could not be found.',
+                  icon: Icons.search_off,
+                )
               : ContentWidth(
                   child: ListView(
                     padding: const EdgeInsets.all(16),
@@ -67,11 +75,17 @@ class RoomDetailScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             KeyValueRow('Tenant', room.tenantName),
-                            KeyValueRow('Tenant email', room.tenantEmail ?? 'Not linked'),
+                            KeyValueRow(
+                              'Tenant email',
+                              room.tenantEmail ?? 'Not linked',
+                            ),
                             KeyValueRow('Monthly rent', peso(room.monthlyRent)),
                             KeyValueRow('Balance', peso(room.balance)),
                             KeyValueRow('Due date', shortDate(room.dueDate)),
-                            KeyValueRow('Move-in date', shortDate(room.moveInDate)),
+                            KeyValueRow(
+                              'Move-in date',
+                              shortDate(room.moveInDate),
+                            ),
                           ],
                         ),
                       ),
@@ -88,23 +102,44 @@ class RoomDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton(
-                        onPressed: () {
-                          final messenger = ScaffoldMessenger.of(context);
-                          if (room.balance <= 0) {
-                            messenger.showSnackBar(const SnackBar(
-                              content: Text(
-                                'The balance is already paid, so no reminder was sent.',
-                              ),
-                            ));
-                            return;
-                          }
-                          store.sendReminder(room);
-                          messenger.showSnackBar(
-                            SnackBar(content: Text('Reminder sent to ${room.tenantName}.')),
-                          );
-                        },
-                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                        child: const Text('Send Reminder'),
+                        onPressed: room.balance > 0 && room.tenantEmail != null
+                            ? () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                try {
+                                  await backend.sendReminder(room);
+                                  if (context.mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Reminder sent to ${room.tenantName}.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } catch (error) {
+                                  if (context.mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          backendErrorMessage(
+                                            error,
+                                            fallback: 'Could not save the reminder. Check the tenant email and try again.',
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              }
+                            : null,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        child: Text(
+                          room.tenantEmail == null
+                              ? 'Tenant email required'
+                              : 'Send Reminder',
+                        ),
                       ),
                       const SizedBox(height: 10),
                       TextButton(
@@ -121,41 +156,70 @@ class RoomDetailScreen extends StatelessWidget {
                         child: const Text('Edit Room'),
                       ),
                       const SectionTitle('Receipts for this room'),
-                      const MockNotice(
-                        'Receipts and reminders are kept on this device only until Milestone 4.',
-                      ),
-                      const SizedBox(height: 10),
-                      if (store.receiptsForRoom(room.id).isEmpty)
-                        const InfoCard(
-                          child: Text(
-                            'No receipts yet.',
-                            style: TextStyle(color: AppTheme.muted),
-                          ),
+                      StreamBuilder<List<Receipt>>(
+                        stream: backend.watchReceiptsForRoom(
+                          room.id,
+                          ownerId: user.uid,
                         ),
-                      for (final receipt in store.receiptsForRoom(room.id))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: InfoCard(
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => ReceiptScreen(receipt: receipt),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return MessageView(
+                              backendErrorMessage(
+                                snapshot.error!,
+                                fallback: 'Could not load receipts. Check your connection and permissions.',
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                              icon: Icons.error_outline,
+                            );
+                          }
+                          if (snapshot.connectionState ==
+                                  ConnectionState.waiting &&
+                              !snapshot.hasData) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          final receipts = snapshot.data ?? const <Receipt>[];
+                          if (receipts.isEmpty) {
+                            return const InfoCard(
+                              child: Text(
+                                'No receipts yet.',
+                                style: TextStyle(color: AppTheme.muted),
+                              ),
+                            );
+                          }
+                          return Column(
+                            children: [
+                              for (final receipt in receipts)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: InfoCard(
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            ReceiptScreen(receipt: receipt),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                          ),
+                                        ),
+                                        Text(
+                                          peso(receipt.amountPaid),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  peso(receipt.amountPaid),
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                            ],
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),

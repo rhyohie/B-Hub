@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../mock/mock_store.dart';
 import '../../models/room.dart';
+import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
@@ -11,8 +11,7 @@ import '../shared/receipt_screen.dart';
 /// Wireframe 5: Record Payment (the main transaction).
 ///
 /// Validation: the amount must be above zero and the date cannot be in the
-/// future. Saving is MOCK in this milestone (MockStore), then the receipt
-/// screen opens.
+/// future. Saving creates a payment, receipt, and balance update atomically.
 class RecordPaymentScreen extends StatefulWidget {
   const RecordPaymentScreen({super.key, required this.room});
 
@@ -27,11 +26,15 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   late final TextEditingController _amount;
   late DateTime _date;
   String? _dateError;
+  String? _saveError;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _amount = TextEditingController(text: widget.room.balance.toStringAsFixed(2));
+    _amount = TextEditingController(
+      text: widget.room.balance.toStringAsFixed(2),
+    );
     _date = dateOnly(DateTime.now());
   }
 
@@ -58,7 +61,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
     var ok = _formKey.currentState!.validate();
     if (_date.isAfter(dateOnly(DateTime.now()))) {
       setState(() => _dateError = 'Payment date cannot be in the future.');
@@ -66,16 +69,35 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     }
     if (!ok) return;
 
-    final receipt = context.read<MockStore>().recordPayment(
-          room: widget.room,
-          amount: parseAmount(_amount.text)!,
-          date: _date,
-        );
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => ReceiptScreen(receipt: receipt, afterPayment: true),
-      ),
-    );
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      final receipt = await context.read<BackendRepository>().recordPayment(
+        room: widget.room,
+        amount: parseAmount(_amount.text)!,
+        date: _date,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => ReceiptScreen(receipt: receipt, afterPayment: true),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveError = error is ArgumentError || error is StateError
+              ? error.toString().replaceFirst('Invalid argument(s): ', '')
+              : backendErrorMessage(
+                  error,
+                  fallback: 'Could not save the payment. Check your connection and try again.',
+                );
+        });
+      }
+    }
   }
 
   @override
@@ -101,7 +123,10 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                     children: [
                       const Text(
                         'Current record',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       KeyValueRow('Room', room.name),
@@ -114,7 +139,9 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _amount,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: fieldDecoration('Payment amount (PHP)'),
                   validator: (value) {
                     final amount = parseAmount(value);
@@ -137,17 +164,29 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const MockNotice(
-                  'The payment and receipt are kept on this device only. Saving to Firebase is added in Milestone 4.',
-                ),
-                const SizedBox(height: 20),
+                if (_saveError != null) ...[
+                  Text(
+                    _saveError!,
+                    style: const TextStyle(color: AppTheme.overdue),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 FilledButton(
-                  onPressed: _save,
+                  onPressed: _saving ? null : _save,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.blue,
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  child: const Text('Save Payment'),
+                  child: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Save Payment'),
                 ),
               ],
             ),

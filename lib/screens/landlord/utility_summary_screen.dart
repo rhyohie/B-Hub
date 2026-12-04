@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../mock/mock_store.dart';
+import '../../services/backend_repository.dart';
 import '../../models/utility.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
@@ -11,18 +11,26 @@ import '../../widgets/common.dart';
 ///
 /// Shows the result of splitUtilityBill. Pops with true when the landlord
 /// applies the charges and with false when the landlord chooses Edit Readings.
-class UtilitySummaryScreen extends StatelessWidget {
+class UtilitySummaryScreen extends StatefulWidget {
   const UtilitySummaryScreen({super.key, required this.result});
 
   final UtilityResult result;
 
-  Future<void> _apply(BuildContext context) async {
+  @override
+  State<UtilitySummaryScreen> createState() => _UtilitySummaryScreenState();
+}
+
+class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
+  bool _saving = false;
+  String? _saveError;
+
+  Future<void> _apply() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Apply charges?'),
         content: Text(
-          'Each room share will be added to its balance. Total bill: ${peso(result.totalBill)}.',
+          'Each room share will be added to its balance. Total bill: ${peso(widget.result.totalBill)}.',
         ),
         actions: [
           TextButton(
@@ -36,12 +44,37 @@ class UtilitySummaryScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed != true || !context.mounted) return;
-    context.read<MockStore>().applyUtilityCharges(result);
-    Navigator.of(context).pop(true);
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      await context.read<BackendRepository>().applyUtilityCharges(
+        widget.result,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveError = backendErrorMessage(
+            error,
+            fallback: 'Could not apply utility charges. Check your connection and try again.',
+          );
+        });
+      }
+    }
   }
 
-  Widget _cell(String text, {bool header = false, TextAlign align = TextAlign.left}) {
+  Widget _cell(
+    String text, {
+    bool header = false,
+    TextAlign align = TextAlign.left,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       child: Text(
@@ -70,8 +103,11 @@ class UtilitySummaryScreen extends StatelessWidget {
           children: [
             InfoCard(
               child: Text(
-                'Rate per unit: ${peso(result.ratePerUnit)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                'Rate per unit: ${peso(widget.result.ratePerUnit)}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -104,7 +140,7 @@ class UtilitySummaryScreen extends StatelessWidget {
                       _cell('Share', header: true, align: TextAlign.right),
                     ],
                   ),
-                  for (final s in result.shares)
+                  for (final s in widget.result.shares)
                     TableRow(
                       children: [
                         _cell(s.room.name),
@@ -119,26 +155,41 @@ class UtilitySummaryScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'Total usage: ${reading(result.totalUsage)} units   |   Total bill: ${peso(result.totalBill)}',
+              'Total usage: ${reading(widget.result.totalUsage)} units   |   Total bill: ${peso(widget.result.totalBill)}',
               style: const TextStyle(color: AppTheme.muted),
             ),
             const SizedBox(height: 12),
-            const MockNotice(
-              'The computation is real. Applying the charges only changes balances on this device until Milestone 4.',
-            ),
+            if (_saveError != null) ...[
+              Text(
+                _saveError!,
+                style: const TextStyle(color: AppTheme.overdue),
+              ),
+              const SizedBox(height: 12),
+            ],
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => _apply(context),
+              onPressed: _saving ? null : _apply,
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.blue,
                 minimumSize: const Size.fromHeight(48),
               ),
-              child: const Text('Apply Charges'),
+              child: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Apply Charges'),
             ),
             const SizedBox(height: 10),
             OutlinedButton(
               onPressed: () => Navigator.of(context).pop(false),
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
               child: const Text('Edit Readings'),
             ),
           ],

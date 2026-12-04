@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/rooms_controller.dart';
-import '../../mock/mock_store.dart';
 import '../../models/app_user.dart';
+import '../../models/receipt.dart';
+import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
@@ -11,8 +12,7 @@ import '../shared/receipt_screen.dart';
 
 /// Wireframe 10: My Balance (tenant). Read-only.
 ///
-/// The room, balance, and due date are real Firestore data. The breakdown
-/// extras and the receipt list come from MockStore until Milestone 4.
+/// The room, balance, due date, utility charges, and receipts use Firestore.
 class MyBalanceScreen extends StatelessWidget {
   const MyBalanceScreen({super.key, required this.user});
 
@@ -32,7 +32,7 @@ class MyBalanceScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<RoomsController>();
-    final store = context.watch<MockStore>();
+    final backend = context.read<BackendRepository>();
     final room = c.rooms.isEmpty ? null : c.rooms.first;
     final now = DateTime.now();
 
@@ -47,7 +47,10 @@ class MyBalanceScreen extends StatelessWidget {
         icon: Icons.link_off,
       );
     } else {
-      final receipts = store.receiptsForRoom(room.id);
+      final receiptStream = backend.watchReceiptsForRoom(
+        room.id,
+        tenantEmail: user.email,
+      );
       body = ContentWidth(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -58,79 +61,117 @@ class MyBalanceScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: InfoCard(child: _summary('Current balance', peso(room.balance))),
+                    child: InfoCard(
+                      child: _summary('Current balance', peso(room.balance)),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: InfoCard(child: _summary('Due date', shortDate(room.dueDate))),
+                    child: InfoCard(
+                      child: _summary('Due date', shortDate(room.dueDate)),
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
-            InfoCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Balance breakdown',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
+            StreamBuilder<List<Receipt>>(
+              stream: receiptStream,
+              builder: (context, receiptSnapshot) {
+                final receipts = receiptSnapshot.data ?? const <Receipt>[];
+                final paymentsMade = receipts.fold<double>(
+                  0,
+                  (total, receipt) => total + receipt.amountPaid,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InfoCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Balance breakdown',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              StatusChip(room.statusAt(now)),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          KeyValueRow(
+                            'Monthly rent',
+                            peso(room.monthlyRent),
+                            bold: false,
+                          ),
+                          KeyValueRow(
+                            'Utility charges',
+                            peso(room.utilityCharges),
+                            bold: false,
+                          ),
+                          KeyValueRow(
+                            'Payments made',
+                            receiptSnapshot.hasError
+                                ? 'Unavailable'
+                                : peso(paymentsMade),
+                            bold: false,
+                          ),
+                        ],
                       ),
-                      StatusChip(room.statusAt(now)),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  KeyValueRow('Monthly rent', peso(room.monthlyRent), bold: false),
-                  KeyValueRow(
-                    'Utility charges',
-                    peso(store.utilityCharged(room.id)),
-                    bold: false,
-                  ),
-                  KeyValueRow(
-                    'Payments made',
-                    peso(store.paymentsMade(room.id)),
-                    bold: false,
-                  ),
-                ],
-              ),
-            ),
-            const SectionTitle('Receipts'),
-            const MockNotice(
-              'Utility charges, payments, and receipts are kept on this device only until Milestone 4.',
-            ),
-            const SizedBox(height: 10),
-            if (receipts.isEmpty)
-              const InfoCard(
-                child: Text('No receipts yet.', style: TextStyle(color: AppTheme.muted)),
-              ),
-            for (final receipt in receipts)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: InfoCard(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ReceiptScreen(receipt: receipt),
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
+                    const SectionTitle('Receipts'),
+                    if (receiptSnapshot.hasError)
+                      MessageView(
+                        backendErrorMessage(
+                          receiptSnapshot.error!,
+                          fallback: 'Could not load receipts. Check your connection and permissions.',
+                        ),
+                        icon: Icons.error_outline,
+                      )
+                    else if (receiptSnapshot.connectionState ==
+                            ConnectionState.waiting &&
+                        !receiptSnapshot.hasData)
+                      const Center(child: CircularProgressIndicator())
+                    else if (receipts.isEmpty)
+                      const InfoCard(
                         child: Text(
-                          '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                          'No receipts yet.',
+                          style: TextStyle(color: AppTheme.muted),
                         ),
                       ),
-                      Text(
-                        peso(receipt.amountPaid),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                    for (final receipt in receipts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: InfoCard(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReceiptScreen(receipt: receipt),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                ),
+                              ),
+                              Text(
+                                peso(receipt.amountPaid),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                  ],
+                );
+              },
+            ),
           ],
         ),
       );

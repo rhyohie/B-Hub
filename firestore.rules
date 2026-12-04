@@ -12,27 +12,126 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'landlord';
     }
 
+    function userEmail() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.email;
+    }
+
+    function ownsRoom(roomId) {
+      return isLandlord() &&
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid;
+    }
+
     // A user can read and create only their own profile.
-    // The role cannot be changed after the profile is created.
+    // The role and email cannot be changed after the profile is created.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid
                     && request.resource.data.role in ['landlord', 'tenant'];
       allow update: if signedIn() && request.auth.uid == uid
-                    && request.resource.data.role == resource.data.role;
+                    && request.resource.data.role == resource.data.role
+                    && request.resource.data.email == resource.data.email;
     }
 
-    // Landlords manage the rooms they own. A tenant can only read the room
-    // whose tenantEmail matches the email of the signed-in account.
+    // Landlords manage their rooms. A tenant can only read their linked room.
     match /rooms/{roomId} {
       allow read: if signedIn() && (
         resource.data.ownerId == request.auth.uid ||
-        resource.data.tenantEmail == request.auth.token.email
+        resource.data.tenantEmail == userEmail()
       );
-      allow create: if isLandlord() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if signedIn() && resource.data.ownerId == request.auth.uid
-                    && request.resource.data.ownerId == request.auth.uid;
-      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isLandlord()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.monthlyRent is number
+        && request.resource.data.monthlyRent > 0
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= 0
+        && (
+          request.resource.data.tenantEmail is string ||
+          request.resource.data.tenantEmail == null
+        );
+      allow update: if isLandlord() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'tenantName', 'tenantEmail', 'monthlyRent', 'moveInDate',
+          'balance', 'dueDate', 'utilityCharges', 'lastMeterReading'
+        ]);
+      allow delete: if isLandlord() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isLandlord()
+        && request.resource.data.ownerId == request.auth.uid
+        && ownsRoom(request.resource.data.roomId)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.paymentDate <= request.time;
+      allow update, delete: if false;
+    }
+
+    match /receipts/{receiptId} {
+      allow read: if signedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.tenantEmail == userEmail()
+      );
+      allow create: if isLandlord()
+        && request.resource.data.ownerId == request.auth.uid
+        && ownsRoom(request.resource.data.roomId)
+        && request.resource.data.paymentId is string
+        && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.roomId
+          == request.resource.data.roomId
+        && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.ownerId
+          == request.auth.uid
+        && get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.tenantEmail
+          == request.resource.data.tenantEmail
+        && request.resource.data.amountPaid is number
+        && request.resource.data.amountPaid > 0
+        && request.resource.data.remainingBalance is number
+        && request.resource.data.remainingBalance >= 0;
+      allow update, delete: if false;
+    }
+
+    match /utilityBills/{billId} {
+      allow read: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isLandlord()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.totalBill is number
+        && request.resource.data.totalBill > 0
+        && request.resource.data.totalUsage is number
+        && request.resource.data.totalUsage > 0;
+      allow update, delete: if false;
+    }
+
+    match /meterReadings/{readingId} {
+      allow read: if signedIn() &&
+        resource.data.ownerId == request.auth.uid;
+      allow create: if isLandlord()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.billId is string
+        && request.resource.data.currentReading is number
+        && request.resource.data.previousReading is number
+        && request.resource.data.currentReading >= request.resource.data.previousReading
+        && request.resource.data.share is number
+        && request.resource.data.share >= 0
+        && getAfter(/databases/$(database)/documents/utilityBills/$(request.resource.data.billId)).data.ownerId
+          == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /reminders/{reminderId} {
+      allow read: if signedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.tenantEmail == userEmail()
+      );
+      allow create: if isLandlord()
+        && request.resource.data.ownerId == request.auth.uid
+        && ownsRoom(request.resource.data.roomId)
+        && request.resource.data.tenantEmail
+          == get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.tenantEmail
+        && request.resource.data.amountDue is number
+        && request.resource.data.amountDue > 0;
+      allow update, delete: if false;
     }
   }
 }

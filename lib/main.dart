@@ -4,9 +4,9 @@ import 'package:provider/provider.dart';
 
 import 'controllers/app_navigation.dart';
 import 'firebase_options.dart';
-import 'mock/mock_store.dart';
 import 'screens/auth_gate.dart';
 import 'services/auth_service.dart';
+import 'services/backend_repository.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -25,8 +25,7 @@ class BhHubApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<AuthService>(create: (_) => AuthService()),
-        // Mock backend for payments, receipts, readings, and reminders.
-        ChangeNotifierProvider<MockStore>(create: (_) => MockStore()),
+        Provider<BackendRepository>(create: (_) => BackendRepository()),
         ChangeNotifierProvider<AppNavigation>(create: (_) => AppNavigation()),
       ],
       child: MaterialApp(

@@ -37,6 +37,7 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
   late final TextEditingController _rent;
   late final TextEditingController _tenant;
   late final TextEditingController _email;
+  late final TextEditingController _initialReading;
   DateTime? _moveIn;
   String? _dateError;
   String? _saveError;
@@ -49,9 +50,14 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     super.initState();
     final r = widget.room;
     _name = TextEditingController(text: r?.name ?? '');
-    _rent = TextEditingController(text: r == null ? '' : r.monthlyRent.toStringAsFixed(2));
+    _rent = TextEditingController(
+      text: r == null ? '' : r.monthlyRent.toStringAsFixed(2),
+    );
     _tenant = TextEditingController(text: r?.tenantName ?? '');
     _email = TextEditingController(text: r?.tenantEmail ?? '');
+    _initialReading = TextEditingController(
+      text: r == null ? '' : r.lastMeterReading.toStringAsFixed(2),
+    );
     _moveIn = r?.moveInDate;
   }
 
@@ -61,6 +67,7 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     _rent.dispose();
     _tenant.dispose();
     _email.dispose();
+    _initialReading.dispose();
     super.dispose();
   }
 
@@ -107,6 +114,10 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
       moveInDate: moveIn,
       dueDate: existing?.dueDate ?? Room.firstDueDate(moveIn),
       balance: existing?.balance ?? rent,
+      lastMeterReading:
+          existing?.lastMeterReading ??
+          (double.tryParse(_initialReading.text.replaceAll(',', '').trim()) ??
+              0),
     );
 
     setState(() {
@@ -127,7 +138,8 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _saveError = 'Could not save the room. Check your connection and try again.';
+          _saveError =
+              'Could not save the room. Check your connection and try again.';
         });
       }
     }
@@ -151,11 +163,17 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
               children: [
                 TextFormField(
                   controller: _name,
-                  decoration: fieldDecoration('Room name or number', hint: 'Room 105'),
+                  decoration: fieldDecoration(
+                    'Room name or number',
+                    hint: 'Room 105',
+                  ),
                   validator: (value) {
                     final v = value?.trim() ?? '';
                     if (v.isEmpty) return 'Room name is required.';
-                    if (widget.controller.nameExists(v, exceptId: widget.room?.id)) {
+                    if (widget.controller.nameExists(
+                      v,
+                      exceptId: widget.room?.id,
+                    )) {
                       return 'A room with this name already exists.';
                     }
                     return null;
@@ -164,8 +182,13 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _rent,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: fieldDecoration('Monthly rent (PHP)', hint: '2500'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: fieldDecoration(
+                    'Monthly rent (PHP)',
+                    hint: '2500',
+                  ),
                   validator: (value) {
                     final rent = _parseRent(value);
                     if (rent == null || rent <= 0) {
@@ -200,6 +223,28 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                         : 'Enter a valid email address.';
                   },
                 ),
+                if (!_editing) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _initialReading,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: fieldDecoration(
+                      'Starting meter reading (optional)',
+                      hint: 'Leave blank for a new meter',
+                    ),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty) return null;
+                      final reading = double.tryParse(text.replaceAll(',', ''));
+                      if (reading == null || !reading.isFinite || reading < 0) {
+                        return 'Enter a meter reading of zero or more.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
                 const SizedBox(height: 16),
                 InkWell(
                   onTap: _pickDate,
@@ -209,12 +254,17 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                       errorText: _dateError,
                       suffix: const Icon(Icons.calendar_today, size: 20),
                     ),
-                    child: Text(_moveIn == null ? 'Select a date' : shortDate(_moveIn!)),
+                    child: Text(
+                      _moveIn == null ? 'Select a date' : shortDate(_moveIn!),
+                    ),
                   ),
                 ),
                 if (_saveError != null) ...[
                   const SizedBox(height: 12),
-                  Text(_saveError!, style: const TextStyle(color: AppTheme.overdue)),
+                  Text(
+                    _saveError!,
+                    style: const TextStyle(color: AppTheme.overdue),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 FilledButton(
@@ -227,7 +277,10 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                       ? const SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : const Text('Save Room'),
                 ),

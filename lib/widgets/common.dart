@@ -161,47 +161,6 @@ class KeyValueRow extends StatelessWidget {
   }
 }
 
-/// Banner that marks a feature as mock behavior. Shown on every screen that
-/// uses MockStore so the demo clearly separates mock from connected features.
-class MockNotice extends StatelessWidget {
-  const MockNotice(this.message, {super.key});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E5),
-        border: Border.all(color: AppTheme.unpaid),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.science_outlined, size: 18, color: AppTheme.accent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(
-                    text: 'MOCK DATA: ',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  TextSpan(text: message),
-                ],
-              ),
-              style: const TextStyle(fontSize: 12.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Small colored label for a room status (Paid, Unpaid, Overdue).
 class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {super.key, this.label});
