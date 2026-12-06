@@ -4,11 +4,12 @@ import 'package:provider/provider.dart';
 import '../../controllers/rooms_controller.dart';
 import '../../models/app_user.dart';
 import '../../models/receipt.dart';
-import '../../services/room_repository.dart';
 import '../../services/backend_repository.dart';
+import '../../services/room_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import '../../widgets/ui_kit.dart';
 import '../shared/receipt_screen.dart';
 import 'payment_flow.dart';
 import 'room_form_screen.dart';
@@ -53,138 +54,184 @@ class RoomDetailScreen extends StatelessWidget {
                 )
               : ContentWidth(
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
                     children: [
-                      InfoCard(
+                      HeroCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
                               children: [
+                                AvatarBadge(room.tenantName, size: 48),
+                                const SizedBox(width: 12),
                                 Expanded(
-                                  child: Text(
-                                    room.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        room.tenantName,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      Text(
+                                        room.tenantEmail ?? 'No email linked',
+                                        style: const TextStyle(
+                                          color: Color(0xFFD6E4F0),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 StatusChip(room.statusAt(now)),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            KeyValueRow('Tenant', room.tenantName),
-                            KeyValueRow(
-                              'Tenant email',
-                              room.tenantEmail ?? 'Not linked',
+                            const SizedBox(height: 20),
+                            const Text(
+                              'Current balance',
+                              style: TextStyle(color: Color(0xFFD6E4F0)),
                             ),
-                            KeyValueRow('Monthly rent', peso(room.monthlyRent)),
-                            KeyValueRow(
-                              'Rent outstanding',
-                              peso(room.rentBalance),
-                            ),
-                            KeyValueRow(
-                              'Utilities outstanding',
-                              peso(room.utilityBalance),
-                            ),
-                            if (room.unallocatedBalance > 0)
-                              KeyValueRow(
-                                'Previous unallocated balance',
-                                peso(room.unallocatedBalance),
-                              ),
-                            KeyValueRow(
-                              'Utilities charged (to date)',
-                              peso(room.utilityCharges),
-                            ),
-                            KeyValueRow(
-                              'Total balance due',
+                            const SizedBox(height: 2),
+                            Text(
                               peso(room.balance),
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.only(top: 4),
-                              child: Text(
-                                'Total due is the sum of remaining balances. Payments reduce the categories selected on each payment.',
-                                style: TextStyle(
-                                  color: AppTheme.muted,
-                                  fontSize: 12,
-                                ),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            KeyValueRow('Due date', shortDate(room.dueDate)),
-                            KeyValueRow(
-                              'Move-in date',
-                              shortDate(room.moveInDate),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Due ${shortDate(room.dueDate)}',
+                              style: const TextStyle(color: Color(0xFFD6E4F0)),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: room.balance > 0
-                            ? () => startRecordPayment(context, room: room)
-                            : null,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.blue,
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: const Text('Record Payment'),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: room.balance > 0 && room.tenantEmail != null
-                            ? () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                try {
-                                  await backend.sendReminder(room);
-                                  if (context.mounted) {
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Reminder sent to ${room.tenantName}.',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                } catch (error) {
-                                  if (context.mounted) {
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          backendErrorMessage(
-                                            error,
-                                            fallback: 'Could not save the reminder. Check the tenant email and try again.',
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              }
-                            : null,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: Text(
-                          room.tenantEmail == null
-                              ? 'Tenant email required'
-                              : 'Send Reminder',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => RoomFormScreen(
-                              user: user,
-                              repo: repo,
-                              controller: controller,
-                              room: room,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: room.balance > 0
+                                  ? () =>
+                                        startRecordPayment(context, room: room)
+                                  : null,
+                              icon: const Icon(Icons.payments_rounded),
+                              label: const Text('Record Payment'),
                             ),
                           ),
-                        ),
-                        child: const Text('Edit Room'),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  room.balance > 0 && room.tenantEmail != null
+                                  ? () async {
+                                      final messenger = ScaffoldMessenger.of(
+                                        context,
+                                      );
+                                      try {
+                                        await backend.sendReminder(room);
+                                        if (context.mounted) {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Reminder sent to ${room.tenantName}.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      } catch (error) {
+                                        if (context.mounted) {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                backendErrorMessage(
+                                                  error,
+                                                  fallback: 'Could not save the reminder. Check the tenant email and try again.',
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    }
+                                  : null,
+                              icon: const Icon(
+                                Icons.notifications_active_outlined,
+                              ),
+                              label: Text(
+                                room.tenantEmail == null
+                                    ? 'Email needed'
+                                    : 'Send Reminder',
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      const SectionTitle('Room information'),
+                      InfoCard(
+                        child: Column(
+                          children: [
+                            KeyValueRow('Monthly rent', peso(room.monthlyRent)),
+                            const Divider(),
+                            KeyValueRow(
+                              'Rent outstanding',
+                              peso(room.rentBalance),
+                            ),
+                            const Divider(),
+                            KeyValueRow(
+                              'Utilities outstanding',
+                              peso(room.utilityBalance),
+                            ),
+                            if (room.unallocatedBalance > 0) ...[
+                              const Divider(),
+                              KeyValueRow(
+                                'Previous unallocated balance',
+                                peso(room.unallocatedBalance),
+                              ),
+                            ],
+                            const Divider(),
+                            KeyValueRow(
+                              'Utility charges so far',
+                              peso(room.utilityCharges),
+                            ),
+                            const Divider(),
+                            KeyValueRow(
+                              'Move-in date',
+                              shortDate(room.moveInDate),
+                            ),
+                            const Divider(),
+                            KeyValueRow(
+                              'Next due date',
+                              shortDate(room.dueDate),
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => RoomFormScreen(
+                                      user: user,
+                                      repo: repo,
+                                      controller: controller,
+                                      room: room,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: const Text('Edit Room'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const BillingHelpCard(),
                       const SectionTitle('Receipts for this room'),
                       StreamBuilder<List<Receipt>>(
                         stream: backend.watchReceiptsForRoom(
@@ -211,9 +258,20 @@ class RoomDetailScreen extends StatelessWidget {
                           final receipts = snapshot.data ?? const <Receipt>[];
                           if (receipts.isEmpty) {
                             return const InfoCard(
-                              child: Text(
-                                'No receipts yet.',
-                                style: TextStyle(color: AppTheme.muted),
+                              child: Row(
+                                children: [
+                                  IconCircle(
+                                    Icons.receipt_long_outlined,
+                                    size: 38,
+                                  ),
+                                  SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      'No receipts yet.',
+                                      style: TextStyle(color: AppTheme.muted),
+                                    ),
+                                  ),
+                                ],
                               ),
                             );
                           }
@@ -221,7 +279,7 @@ class RoomDetailScreen extends StatelessWidget {
                             children: [
                               for (final receipt in receipts)
                                 Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.only(bottom: 10),
                                   child: InfoCard(
                                     onTap: () => Navigator.of(context).push(
                                       MaterialPageRoute<void>(
@@ -231,20 +289,29 @@ class RoomDetailScreen extends StatelessWidget {
                                     ),
                                     child: Row(
                                       children: [
+                                        const IconCircle(
+                                          Icons.receipt_long_rounded,
+                                          color: AppTheme.paid,
+                                          background: AppTheme.paidLight,
+                                          size: 40,
+                                        ),
+                                        const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                                receipt.number,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                               ),
-                                              const SizedBox(height: 4),
                                               Text(
-                                                'For ${receipt.paymentFor} · Balance after: ${peso(receipt.remainingBalance)}',
+                                                shortDate(receipt.paymentDate),
                                                 style: const TextStyle(
                                                   color: AppTheme.muted,
-                                                  fontSize: 12,
+                                                  fontSize: 12.5,
                                                 ),
                                               ),
                                             ],
@@ -253,8 +320,12 @@ class RoomDetailScreen extends StatelessWidget {
                                         Text(
                                           peso(receipt.amountPaid),
                                           style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
+                                            fontWeight: FontWeight.w800,
                                           ),
+                                        ),
+                                        const Icon(
+                                          Icons.chevron_right,
+                                          color: AppTheme.muted,
                                         ),
                                       ],
                                     ),

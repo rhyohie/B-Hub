@@ -6,6 +6,7 @@ import '../../models/utility.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import '../../widgets/ui_kit.dart';
 
 /// Wireframe 8: Utility Charge Summary.
 ///
@@ -70,27 +71,66 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
     }
   }
 
-  Widget _cell(
-    String text, {
-    bool header = false,
-    TextAlign align = TextAlign.left,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      child: Text(
-        text,
-        textAlign: align,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: header ? FontWeight.bold : FontWeight.normal,
-          color: header ? AppTheme.blue : null,
-        ),
+  Widget _shareCard(UtilityShare s) {
+    // The bar shows this room's part of the total usage.
+    final total = widget.result.totalUsage;
+    final fraction = total <= 0 ? 0.0 : s.usage / total;
+    return InfoCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AvatarBadge(s.room.tenantName, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.room.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      '${reading(s.previous)} to ${reading(s.current)}  |  ${reading(s.usage)} units',
+                      style: const TextStyle(
+                        color: AppTheme.muted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                peso(s.share),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: fraction.clamp(0.0, 1.0),
+              minHeight: 8,
+              backgroundColor: AppTheme.blueLight,
+              color: AppTheme.blue,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final result = widget.result;
     return Scaffold(
       appBar: bhAppBar(
         context,
@@ -99,98 +139,88 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
       ),
       body: ContentWidth(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
           children: [
-            InfoCard(
-              child: Text(
-                'Rate per unit: ${peso(widget.result.ratePerUnit)}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: AppTheme.border),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(1.4),
-                  1: FlexColumnWidth(1),
-                  2: FlexColumnWidth(1),
-                  3: FlexColumnWidth(0.9),
-                  4: FlexColumnWidth(1.2),
-                },
-                border: const TableBorder(
-                  horizontalInside: BorderSide(color: Color(0xFFE4EAF0)),
-                ),
+            HeroCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TableRow(
-                    decoration: const BoxDecoration(color: Color(0xFFDCE8F3)),
-                    children: [
-                      _cell('Room', header: true),
-                      _cell('Prev', header: true, align: TextAlign.right),
-                      _cell('New', header: true, align: TextAlign.right),
-                      _cell('Usage', header: true, align: TextAlign.right),
-                      _cell('Share', header: true, align: TextAlign.right),
-                    ],
+                  const Text(
+                    'Rate per unit',
+                    style: TextStyle(color: Color(0xFFD6E4F0)),
                   ),
-                  for (final s in widget.result.shares)
-                    TableRow(
-                      children: [
-                        _cell(s.room.name),
-                        _cell(reading(s.previous), align: TextAlign.right),
-                        _cell(reading(s.current), align: TextAlign.right),
-                        _cell(reading(s.usage), align: TextAlign.right),
-                        _cell(money(s.share), align: TextAlign.right),
-                      ],
+                  const SizedBox(height: 2),
+                  Text(
+                    peso(result.ratePerUnit),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '${peso(result.totalBill)} total bill  |  ${reading(result.totalUsage)} total units',
+                    style: const TextStyle(color: Color(0xFFD6E4F0)),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Total usage: ${reading(widget.result.totalUsage)} units   |   Total bill: ${peso(widget.result.totalBill)}',
-              style: const TextStyle(color: AppTheme.muted),
-            ),
-            const SizedBox(height: 12),
+            const SectionTitle('Share of each room'),
+            for (final s in result.shares)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _shareCard(s),
+              ),
             if (_saveError != null) ...[
-              Text(
-                _saveError!,
-                style: const TextStyle(color: AppTheme.overdue),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.overdueLight,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 18,
+                      color: AppTheme.overdue,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _saveError!,
+                        style: const TextStyle(color: AppTheme.overdue),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
             ],
-            const SizedBox(height: 20),
-            FilledButton(
+            const SizedBox(height: 22),
+            FilledButton.icon(
               onPressed: _saving ? null : _apply,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.blue,
-                minimumSize: const Size.fromHeight(48),
-              ),
-              child: _saving
+              icon: _saving
                   ? const SizedBox(
-                      width: 20,
-                      height: 20,
+                      width: 18,
+                      height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Apply Charges'),
+                  : const Icon(Icons.check_rounded),
+              label: const Text('Apply Charges'),
             ),
             const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-              child: const Text('Edit Readings'),
+            OutlinedButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () => Navigator.of(context).pop(false),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Edit Readings'),
             ),
           ],
         ),

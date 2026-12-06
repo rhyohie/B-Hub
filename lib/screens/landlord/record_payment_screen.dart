@@ -7,6 +7,7 @@ import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import '../../widgets/ui_kit.dart';
 import '../shared/receipt_screen.dart';
 
 enum _PaymentPurpose { rent, utilities, unallocated, split }
@@ -191,7 +192,11 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
       child: TextFormField(
         controller: controller,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: fieldDecoration(label, hint: '0.00'),
+        decoration: fieldDecoration(
+          label,
+          hint: '0.00',
+          icon: Icons.payments_outlined,
+        ),
         onChanged: (_) => setState(() {}),
         validator: (value) => _validateSplitAmount(value, available),
       ),
@@ -231,18 +236,33 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
               children: [
                 InfoCard(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Current record',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
+                      Row(
+                        children: [
+                          AvatarBadge(room.tenantName, size: 46),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  room.tenantName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                Text(
+                                  room.name,
+                                  style: const TextStyle(color: AppTheme.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          StatusChip(room.statusAt(DateTime.now())),
+                        ],
                       ),
-                      const SizedBox(height: 6),
-                      KeyValueRow('Room', room.name),
-                      KeyValueRow('Tenant', room.tenantName),
+                      const Divider(height: 24),
                       KeyValueRow('Rent due', peso(room.rentBalance)),
                       KeyValueRow('Utilities due', peso(room.utilityBalance)),
                       if (room.unallocatedBalance > 0)
@@ -250,15 +270,38 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                           'Previous unallocated balance',
                           peso(room.unallocatedBalance),
                         ),
-                      KeyValueRow('Total due', peso(room.balance)),
                       KeyValueRow('Due date', shortDate(room.dueDate)),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
+                HeroCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Current balance',
+                        style: TextStyle(color: Color(0xFFD6E4F0)),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        peso(room.balance),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SectionTitle('Payment details'),
                 DropdownButtonFormField<_PaymentPurpose>(
                   initialValue: _purpose,
-                  decoration: fieldDecoration('Payment for'),
+                  decoration: fieldDecoration(
+                    'Payment for',
+                    icon: Icons.category_outlined,
+                  ),
                   items: [
                     for (final purpose in purposes)
                       DropdownMenuItem(
@@ -314,6 +357,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                     decoration: fieldDecoration(
                       'Payment amount (PHP)',
                       hint: 'Enter an amount up to the outstanding balance',
+                      icon: Icons.payments_outlined,
                     ),
                     validator: (value) =>
                         _validateAmount(value, _availableFor(_purpose)),
@@ -326,6 +370,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                     decoration: fieldDecoration(
                       'Payment date',
                       errorText: _dateError,
+                      icon: Icons.event_outlined,
                       suffix: const Icon(Icons.calendar_today, size: 20),
                     ),
                     child: Text(shortDate(_date)),
@@ -333,28 +378,45 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (_saveError != null) ...[
-                  Text(
-                    _saveError!,
-                    style: const TextStyle(color: AppTheme.overdue),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.overdueLight,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: AppTheme.overdue,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _saveError!,
+                            style: const TextStyle(color: AppTheme.overdue),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
-                FilledButton(
+                FilledButton.icon(
                   onPressed: _saving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.blue,
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  child: _saving
+                  icon: _saving
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
+                          width: 18,
+                          height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Save Payment'),
+                      : const Icon(Icons.check_rounded),
+                  label: const Text('Save Payment'),
                 ),
               ],
             ),

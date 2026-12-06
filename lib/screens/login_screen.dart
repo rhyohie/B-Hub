@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
+/// Wireframe 1: Login and Role Selection (with account creation).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -34,7 +35,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fix the highlighted fields.')),
+      );
+      return;
+    }
     final auth = context.read<AuthService>();
     setState(() {
       _busy = true;
@@ -56,88 +62,127 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = authErrorMessage(e));
+      if (mounted) {
+        final message = authErrorMessage(e);
+        setState(() => _error = message);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  /// Blue brand header at the top of the screen.
+  Widget _brandHeader(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(
+        24,
+        MediaQuery.of(context).padding.top + 40,
+        24,
+        72,
+      ),
+      decoration: const BoxDecoration(
+        gradient: AppTheme.headerGradient,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 76,
+            height: 76,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.apartment_rounded,
+              size: 40,
+              color: AppTheme.blue,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'BH Hub',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Boarding house management made simple',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFFD6E4F0), fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppTheme.blue,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Icon(
-                          Icons.apartment_rounded,
-                          color: Colors.white,
-                          size: 23,
-                        ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            _brandHeader(context),
+            // The form card overlaps the header by moving up 40 pixels.
+            Transform.translate(
+              offset: const Offset(0, -40),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1F102A43),
+                            blurRadius: 24,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'BH Hub',
-                        style: TextStyle(
-                          color: AppTheme.ink,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 36),
-                  Text(
-                    _registerMode ? 'Create your account' : 'Welcome back',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: AppTheme.ink,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _registerMode
-                        ? 'Set up your BH Hub account to get started.'
-                        : 'Sign in to manage your property or view your balance.',
-                    style: const TextStyle(
-                      color: AppTheme.muted,
-                      fontSize: 15,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
                       child: Form(
                         key: _formKey,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
-                              'I am a',
-                              style: TextStyle(
-                                color: AppTheme.muted,
-                                fontWeight: FontWeight.w600,
+                            Text(
+                              _registerMode
+                                  ? 'Create your account'
+                                  : 'Welcome back',
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 4),
+                            Text(
+                              _registerMode
+                                  ? 'Choose your account type to get started.'
+                                  : 'Sign in to manage or view your room.',
+                              style: const TextStyle(color: AppTheme.muted),
+                            ),
+                            const SizedBox(height: 20),
                             SegmentedButton<UserRole>(
+                              showSelectedIcon: false,
                               segments: const [
                                 ButtonSegment(
                                   value: UserRole.landlord,
@@ -146,7 +191,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 ButtonSegment(
                                   value: UserRole.tenant,
-                                  icon: Icon(Icons.key_outlined),
+                                  icon: Icon(Icons.person_outline),
                                   label: Text('Tenant'),
                                 ),
                               ],
@@ -156,12 +201,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                   : (selection) =>
                                         setState(() => _role = selection.first),
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 18),
                             if (_registerMode) ...[
                               TextFormField(
                                 controller: _nameController,
                                 textCapitalization: TextCapitalization.words,
-                                decoration: fieldDecoration('Full name'),
+                                decoration: fieldDecoration(
+                                  'Full name',
+                                  icon: Icons.badge_outlined,
+                                ),
                                 validator: (value) =>
                                     (value == null || value.trim().isEmpty)
                                     ? 'Full name is required.'
@@ -174,8 +222,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               keyboardType: TextInputType.emailAddress,
                               autocorrect: false,
                               decoration: fieldDecoration(
-                                'Email address',
+                                'Email',
                                 hint: 'name@example.com',
+                                icon: Icons.mail_outline,
                               ),
                               validator: (value) {
                                 final v = value?.trim() ?? '';
@@ -193,6 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               obscureText: _hidePassword,
                               decoration: fieldDecoration(
                                 'Password',
+                                icon: Icons.lock_outline,
                                 suffix: IconButton(
                                   tooltip: _hidePassword
                                       ? 'Show password'
@@ -217,10 +267,34 @@ class _LoginScreenState extends State<LoginScreen> {
                               },
                             ),
                             if (_error != null) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                _error!,
-                                style: const TextStyle(color: AppTheme.overdue),
+                              const SizedBox(height: 14),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.overdueLight,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusSmall,
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.error_outline,
+                                      size: 18,
+                                      color: AppTheme.overdue,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _error!,
+                                        style: const TextStyle(
+                                          color: AppTheme.overdue,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                             const SizedBox(height: 20),
@@ -237,11 +311,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                     )
                                   : Text(
                                       _registerMode
-                                          ? 'Create account'
-                                          : 'Sign in',
+                                          ? 'Create Account'
+                                          : 'Sign In',
                                     ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 6),
                             TextButton(
                               onPressed: _busy
                                   ? null
@@ -260,16 +334,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'A simpler way to manage your rental.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppTheme.muted, fontSize: 13),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

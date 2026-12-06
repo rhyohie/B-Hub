@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/app_navigation.dart';
@@ -6,6 +7,14 @@ import '../models/room.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
+/// Color that represents a room status (paid, unpaid, overdue).
+Color statusColor(RoomStatus status) {
+  if (status == RoomStatus.paid) return AppTheme.paid;
+  if (status == RoomStatus.unpaid) return AppTheme.unpaid;
+  return AppTheme.overdue;
+}
+
+/// App bar with the blue gradient header and rounded bottom corners.
 AppBar bhAppBar(
   BuildContext context,
   String title, {
@@ -17,33 +26,39 @@ AppBar bhAppBar(
   final showTabBack = isRootRoute && navigation.canReturnToHome;
 
   return AppBar(
+    toolbarHeight: 68,
     leading: showTabBack
         ? IconButton(
             tooltip: 'Back to main tab',
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back_rounded),
             onPressed: navigation.returnToHomeTab,
           )
         : null,
+    backgroundColor: Colors.transparent,
+    surfaceTintColor: Colors.transparent,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    clipBehavior: Clip.antiAlias,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+    ),
+    systemOverlayStyle: SystemUiOverlayStyle.light,
+    flexibleSpace: Container(
+      decoration: const BoxDecoration(gradient: AppTheme.headerGradient),
+    ),
     title: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.ink,
-          ),
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         if (subtitle != null)
           Text(
             subtitle,
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppTheme.muted,
-              fontWeight: FontWeight.normal,
-            ),
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFFD6E4F0)),
           ),
       ],
     ),
@@ -51,12 +66,13 @@ AppBar bhAppBar(
       if (showSignOut)
         IconButton(
           tooltip: 'Sign out',
-          icon: const Icon(Icons.logout),
+          icon: const Icon(Icons.logout_rounded),
           onPressed: () {
             context.read<AppNavigation>().reset();
             context.read<AuthService>().signOut();
           },
         ),
+      const SizedBox(width: 4),
     ],
   );
 }
@@ -67,12 +83,31 @@ InputDecoration fieldDecoration(
   String? hint,
   String? errorText,
   Widget? suffix,
+  IconData? icon,
 }) {
+  OutlineInputBorder border(Color color, [double width = 1]) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
   return InputDecoration(
     labelText: label,
     hintText: hint,
     errorText: errorText,
     suffixIcon: suffix,
+    prefixIcon: icon == null
+        ? null
+        : Icon(icon, color: AppTheme.muted, size: 20),
+    filled: true,
+    fillColor: Colors.white,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+    border: border(AppTheme.border),
+    enabledBorder: border(AppTheme.border),
+    focusedBorder: border(AppTheme.blue, 1.6),
+    errorBorder: border(AppTheme.overdue),
+    focusedErrorBorder: border(AppTheme.overdue, 1.6),
   );
 }
 
@@ -96,45 +131,77 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
-/// White card with a subtle border, used for summaries and room cards.
+/// White rounded card with a soft shadow. Pass [accentColor] to show a colored
+/// strip on the left edge (used for room status).
 class InfoCard extends StatelessWidget {
-  const InfoCard({super.key, required this.child, this.onTap});
+  const InfoCard({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.all(16),
+    this.accentColor,
+  });
 
   final Widget child;
   final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.border),
+    final content = Padding(padding: padding, child: child);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.radius),
+        boxShadow: AppTheme.softShadow,
       ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: const EdgeInsets.all(16), child: child),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+          side: const BorderSide(color: AppTheme.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: accentColor == null
+              ? content
+              : IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(width: 5, color: accentColor),
+                      Expanded(child: content),
+                    ],
+                  ),
+                ),
+        ),
       ),
     );
   }
 }
 
-/// Bold heading above a group of cards.
+/// Bold heading above a group of cards, with an optional trailing widget.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key});
+  const SectionTitle(this.text, {super.key, this.trailing});
 
   final String text;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 8),
-      child: Text(
-        text,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }
@@ -151,7 +218,7 @@ class KeyValueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -164,7 +231,7 @@ class KeyValueRow extends StatelessWidget {
               value,
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),
@@ -174,7 +241,8 @@ class KeyValueRow extends StatelessWidget {
   }
 }
 
-/// Small colored label for a room status (Paid, Unpaid, Overdue).
+/// Pill-shaped label for a room status (Paid, Unpaid, Overdue). Pass [label]
+/// to show different text with the same colors, such as "Due in 2 days".
 class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {super.key, this.label});
 
@@ -183,58 +251,94 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color;
+    final Color background;
+    final Color foreground;
+    final IconData icon;
     final String text;
     if (status == RoomStatus.paid) {
-      color = AppTheme.paid;
+      background = AppTheme.paidLight;
+      foreground = AppTheme.paid;
+      icon = Icons.check_circle_rounded;
       text = 'Paid';
     } else if (status == RoomStatus.unpaid) {
-      color = AppTheme.unpaid;
+      background = AppTheme.unpaidLight;
+      foreground = AppTheme.unpaid;
+      icon = Icons.schedule_rounded;
       text = 'Unpaid';
     } else {
-      color = AppTheme.overdue;
+      background = AppTheme.overdueLight;
+      foreground = AppTheme.overdue;
+      icon = Icons.error_rounded;
       text = 'Overdue';
     }
-    final background = color.withAlpha(22);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        label ?? text,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: foreground),
+          const SizedBox(width: 4),
+          Text(
+            label ?? text,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Centered message used for empty and error states.
+/// Centered message for empty and error states, with an icon in a soft circle.
 class MessageView extends StatelessWidget {
-  const MessageView(this.message, {super.key, this.icon});
+  const MessageView(this.message, {super.key, this.icon, this.title});
 
   final String message;
   final IconData? icon;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) Icon(icon, size: 40, color: AppTheme.muted),
-            if (icon != null) const SizedBox(height: 12),
+            if (icon != null)
+              Container(
+                width: 84,
+                height: 84,
+                decoration: const BoxDecoration(
+                  color: AppTheme.blueLight,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 38, color: AppTheme.blue),
+              ),
+            if (icon != null) const SizedBox(height: 16),
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  title!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppTheme.muted),
+              style: const TextStyle(color: AppTheme.muted, height: 1.4),
             ),
           ],
         ),

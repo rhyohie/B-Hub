@@ -1,6 +1,20 @@
+import 'package:bh_hub/controllers/rooms_controller.dart';
 import 'package:bh_hub/controllers/app_navigation.dart';
+import 'package:bh_hub/models/app_user.dart';
 import 'package:bh_hub/models/room.dart';
+import 'package:bh_hub/screens/landlord/dashboard_screen.dart';
+import 'package:bh_hub/screens/login_screen.dart';
+import 'package:bh_hub/services/room_repository.dart';
+import 'package:bh_hub/theme/app_theme.dart';
+import 'package:bh_hub/widgets/common.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+class _UnusedRoomRepository implements RoomRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 Room _room({required double balance, required DateTime due}) => Room(
   id: 'r1',
@@ -27,6 +41,74 @@ void main() {
     expect(navigation.landlordTab, 0);
     expect(navigation.tenantTab, 0);
     expect(navigation.canReturnToHome, isFalse);
+  });
+
+  testWidgets('login shows field and form validation feedback', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const LoginScreen()),
+    );
+
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email is required.'), findsOneWidget);
+    expect(find.text('Password is required.'), findsOneWidget);
+    expect(find.text('Please fix the highlighted fields.'), findsOneWidget);
+  });
+
+  testWidgets('dashboard renders and its rooms stat is interactive', (
+    tester,
+  ) async {
+    final navigation = AppNavigation();
+    final rooms = RoomsController(Stream.value(const <Room>[]));
+    addTearDown(navigation.dispose);
+    addTearDown(rooms.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppNavigation>.value(value: navigation),
+          ChangeNotifierProvider<RoomsController>.value(value: rooms),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: DashboardScreen(
+            user: const AppUser(
+              uid: 'landlord',
+              email: 'landlord@example.com',
+              name: 'Jamie Rivera',
+              role: UserRole.landlord,
+            ),
+            repo: _UnusedRoomRepository(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello, Jamie'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Occupied rooms'));
+    await tester.pump();
+    expect(navigation.landlordTab, 1);
+  });
+
+  testWidgets('InfoCard supports tappable ListTile without ink assertion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: InfoCard(
+            child: ListTile(title: const Text('Room 101'), onTap: () {}),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
   });
 
   group('Room status', () {

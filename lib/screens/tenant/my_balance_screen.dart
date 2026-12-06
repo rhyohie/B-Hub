@@ -8,6 +8,7 @@ import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import '../../widgets/ui_kit.dart';
 import '../shared/receipt_screen.dart';
 
 /// Wireframe 10: My Balance (tenant). Read-only.
@@ -18,14 +19,19 @@ class MyBalanceScreen extends StatelessWidget {
 
   final AppUser user;
 
-  Widget _summary(String title, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        Text(value, style: const TextStyle(color: AppTheme.muted)),
-      ],
+  Widget _breakdownRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          IconCircle(icon, size: 36),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(label, style: const TextStyle(color: AppTheme.muted)),
+          ),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ],
+      ),
     );
   }
 
@@ -45,6 +51,7 @@ class MyBalanceScreen extends StatelessWidget {
       body = const MessageView(
         'No room is linked to this account. Please contact your landlord.',
         icon: Icons.link_off,
+        title: 'No room linked',
       );
     } else {
       final receiptStream = backend.watchReceiptsForRoom(
@@ -53,28 +60,69 @@ class MyBalanceScreen extends StatelessWidget {
       );
       body = ContentWidth(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
           children: [
-            // IntrinsicHeight is needed for a stretched Row inside a ListView.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            HeroCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: InfoCard(
-                      child: _summary('Current balance', peso(room.balance)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${room.name}  |  ${user.name}',
+                          style: const TextStyle(color: Color(0xFFD6E4F0)),
+                        ),
+                      ),
+                      StatusChip(room.statusAt(now)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Current balance',
+                    style: TextStyle(color: Color(0xFFD6E4F0)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    peso(room.balance),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: InfoCard(
-                      child: _summary('Due date', shortDate(room.dueDate)),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0x26FFFFFF),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.event_outlined,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Due ${shortDate(room.dueDate)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
             StreamBuilder<List<Receipt>>(
               stream: receiptStream,
               builder: (context, receiptSnapshot) {
@@ -86,58 +134,54 @@ class MyBalanceScreen extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const SectionTitle('Balance breakdown'),
                     InfoCard(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Balance breakdown',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              StatusChip(room.statusAt(now)),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          KeyValueRow(
+                          _breakdownRow(
+                            Icons.home_outlined,
                             'Monthly rent',
                             peso(room.monthlyRent),
-                            bold: false,
                           ),
-                          KeyValueRow(
+                          const Divider(),
+                          _breakdownRow(
+                            Icons.home_work_outlined,
                             'Rent outstanding',
                             peso(room.rentBalance),
-                            bold: false,
                           ),
-                          KeyValueRow(
+                          const Divider(),
+                          _breakdownRow(
+                            Icons.bolt_outlined,
                             'Utilities outstanding',
                             peso(room.utilityBalance),
-                            bold: false,
                           ),
-                          if (room.unallocatedBalance > 0)
-                            KeyValueRow(
+                          if (room.unallocatedBalance > 0) ...[
+                            const Divider(),
+                            _breakdownRow(
+                              Icons.account_balance_wallet_outlined,
                               'Previous unallocated balance',
                               peso(room.unallocatedBalance),
-                              bold: false,
                             ),
-                          KeyValueRow(
+                          ],
+                          const Divider(),
+                          _breakdownRow(
+                            Icons.bolt_outlined,
                             'Utilities charged (to date)',
                             peso(room.utilityCharges),
-                            bold: false,
                           ),
-                          KeyValueRow(
+                          const Divider(),
+                          _breakdownRow(
+                            Icons.payments_outlined,
                             'Payments made',
                             receiptSnapshot.hasError
                                 ? 'Unavailable'
                                 : peso(paymentsMade),
-                            bold: false,
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    const BillingHelpCard(forTenant: true),
                     const SectionTitle('Receipts'),
                     if (receiptSnapshot.hasError)
                       MessageView(
@@ -153,14 +197,22 @@ class MyBalanceScreen extends StatelessWidget {
                       const Center(child: CircularProgressIndicator())
                     else if (receipts.isEmpty)
                       const InfoCard(
-                        child: Text(
-                          'No receipts yet.',
-                          style: TextStyle(color: AppTheme.muted),
+                        child: Row(
+                          children: [
+                            IconCircle(Icons.receipt_long_outlined, size: 38),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'No receipts yet.',
+                                style: TextStyle(color: AppTheme.muted),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     for (final receipt in receipts)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: InfoCard(
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -169,19 +221,28 @@ class MyBalanceScreen extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
+                              const IconCircle(
+                                Icons.receipt_long_rounded,
+                                color: AppTheme.paid,
+                                background: AppTheme.paidLight,
+                                size: 40,
+                              ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                      receipt.number,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                    const SizedBox(height: 4),
                                     Text(
-                                      'For ${receipt.paymentFor} · Balance after: ${peso(receipt.remainingBalance)}',
+                                      shortDate(receipt.paymentDate),
                                       style: const TextStyle(
                                         color: AppTheme.muted,
-                                        fontSize: 12,
+                                        fontSize: 12.5,
                                       ),
                                     ),
                                   ],
@@ -190,8 +251,12 @@ class MyBalanceScreen extends StatelessWidget {
                               Text(
                                 peso(receipt.amountPaid),
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w800,
                                 ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right,
+                                color: AppTheme.muted,
                               ),
                             ],
                           ),

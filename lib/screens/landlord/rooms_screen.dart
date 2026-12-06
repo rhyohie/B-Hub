@@ -8,23 +8,56 @@ import '../../services/room_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import '../../widgets/ui_kit.dart';
 import 'room_detail_screen.dart';
 import 'room_form_screen.dart';
 
-/// Wireframe 3: Rooms Screen.
-class RoomsScreen extends StatelessWidget {
+enum _RoomFilter { all, unpaid, overdue, paid }
+
+/// Wireframe 3: Rooms Screen, with a search box and status filters.
+class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key, required this.user, required this.repo});
 
   final AppUser user;
   final RoomRepository repo;
+
+  @override
+  State<RoomsScreen> createState() => _RoomsScreenState();
+}
+
+class _RoomsScreenState extends State<RoomsScreen> {
+  _RoomFilter _filter = _RoomFilter.all;
+  String _query = '';
+
+  static const Map<_RoomFilter, String> _filterLabels = {
+    _RoomFilter.all: 'All',
+    _RoomFilter.unpaid: 'Unpaid',
+    _RoomFilter.overdue: 'Overdue',
+    _RoomFilter.paid: 'Paid',
+  };
+
+  bool _matches(Room room, DateTime now) {
+    final status = room.statusAt(now);
+    final statusOk =
+        _filter == _RoomFilter.all ||
+        (_filter == _RoomFilter.paid && status == RoomStatus.paid) ||
+        (_filter == _RoomFilter.unpaid && status == RoomStatus.unpaid) ||
+        (_filter == _RoomFilter.overdue && status == RoomStatus.overdue);
+    final q = _query.trim().toLowerCase();
+    final queryOk =
+        q.isEmpty ||
+        room.name.toLowerCase().contains(q) ||
+        room.tenantName.toLowerCase().contains(q);
+    return statusOk && queryOk;
+  }
 
   void _openForm(BuildContext context, Room? room) {
     final controller = context.read<RoomsController>();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RoomFormScreen(
-          user: user,
-          repo: repo,
+          user: widget.user,
+          repo: widget.repo,
           controller: controller,
           room: room,
         ),
@@ -38,10 +71,71 @@ class RoomsScreen extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => RoomDetailScreen(
           roomId: room.id,
-          user: user,
-          repo: repo,
+          user: widget.user,
+          repo: widget.repo,
           controller: controller,
         ),
+      ),
+    );
+  }
+
+  Widget _roomCard(BuildContext context, Room room, DateTime now) {
+    final status = room.statusAt(now);
+    return InfoCard(
+      accentColor: statusColor(status),
+      onTap: () => _openDetail(context, room),
+      padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+      child: Row(
+        children: [
+          AvatarBadge(room.tenantName, size: 48),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  room.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  room.tenantName,
+                  style: const TextStyle(color: AppTheme.muted),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  peso(room.balance),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                Text(
+                  'Due ${shortDate(room.dueDate)}',
+                  style: const TextStyle(color: AppTheme.muted, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            children: [
+              StatusChip(status),
+              const SizedBox(height: 6),
+              IconButton(
+                tooltip: 'Edit room',
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 20,
+                  color: AppTheme.muted,
+                ),
+                onPressed: () => _openForm(context, room),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -58,51 +152,74 @@ class RoomsScreen extends StatelessWidget {
       body = MessageView(c.error!, icon: Icons.error_outline);
     } else if (c.rooms.isEmpty) {
       body = const MessageView(
-        'No rooms yet. Tap the + button to add your first room.',
+        'Tap the Add Room button to add your first room and tenant.',
         icon: Icons.meeting_room_outlined,
+        title: 'No rooms yet',
       );
     } else {
+      final visible = c.rooms.where((r) => _matches(r, now)).toList();
       body = ContentWidth(
-        child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-        itemCount: c.rooms.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, i) {
-          final room = c.rooms[i];
-          return InfoCard(
-            onTap: () => _openDetail(context, room),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        room.name,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: TextField(
+                onChanged: (value) => setState(() => _query = value),
+                decoration: fieldDecoration(
+                  'Search room or tenant',
+                  icon: Icons.search,
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final entry in _filterLabels.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(entry.value),
+                        selected: _filter == entry.key,
+                        showCheckmark: false,
+                        selectedColor: AppTheme.blueLight,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: _filter == entry.key
+                              ? AppTheme.blue
+                              : AppTheme.border,
+                        ),
+                        labelStyle: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: _filter == entry.key
+                              ? AppTheme.blue
+                              : AppTheme.muted,
+                        ),
+                        onSelected: (_) => setState(() => _filter = entry.key),
                       ),
                     ),
-                    StatusChip(room.statusAt(now)),
-                    IconButton(
-                      tooltip: 'Edit room',
-                      icon: const Icon(Icons.edit_outlined, size: 20),
-                      onPressed: () => _openForm(context, room),
-                    ),
-                  ],
-                ),
-                Text(
-                  'Tenant: ${room.tenantName}',
-                  style: const TextStyle(color: AppTheme.muted),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Balance: ${peso(room.balance)}   Due: ${shortDate(room.dueDate)}',
-                  style: const TextStyle(color: AppTheme.muted),
-                ),
-              ],
+                ],
+              ),
             ),
-          );
-        },
+            Expanded(
+              child: visible.isEmpty
+                  ? const MessageView(
+                      'Try a different search or filter.',
+                      icon: Icons.search_off,
+                      title: 'No rooms match',
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      itemCount: visible.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 12),
+                      itemBuilder: (context, i) =>
+                          _roomCard(context, visible[i], now),
+                    ),
+            ),
+          ],
         ),
       );
     }
@@ -115,12 +232,11 @@ class RoomsScreen extends StatelessWidget {
         showSignOut: true,
       ),
       body: body,
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppTheme.accent,
-        foregroundColor: Colors.white,
+      floatingActionButton: FloatingActionButton.extended(
         tooltip: 'Add Room',
         onPressed: () => _openForm(context, null),
-        child: const Icon(Icons.add),
+        icon: const Icon(Icons.add),
+        label: const Text('Add Room'),
       ),
     );
   }

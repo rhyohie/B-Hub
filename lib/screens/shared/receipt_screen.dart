@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/app_navigation.dart';
 import '../../models/receipt.dart';
-import '../../models/room.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
 
@@ -27,70 +27,105 @@ class ReceiptScreen extends StatelessWidget {
       appBar: bhAppBar(context, 'Receipt', subtitle: 'Payment receipt details'),
       body: ContentWidth(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
           children: [
-            if (afterPayment) ...[
-              const InfoCard(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Payment saved',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    StatusChip(RoomStatus.paid, label: 'Receipt created'),
-                  ],
-                ),
+            // Receipt "ticket": a green header with the amount, then the details.
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppTheme.border),
+                boxShadow: AppTheme.softShadow,
               ),
-              const SizedBox(height: 12),
-            ],
-            InfoCard(
+              clipBehavior: Clip.antiAlias,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Receipt No. ${receipt.number}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 24,
+                      horizontal: 20,
+                    ),
+                    color: AppTheme.paid,
+                    child: Column(
+                      children: [
+                        const CircleAvatar(
+                          radius: 26,
+                          backgroundColor: Colors.white,
+                          child: Icon(
+                            Icons.check_rounded,
+                            color: AppTheme.paid,
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          afterPayment ? 'Payment saved' : 'Payment received',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          peso(receipt.amountPaid),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  KeyValueRow('Tenant', receipt.tenantName),
-                  const Divider(height: 1),
-                  KeyValueRow('Room', receipt.roomName),
-                  const Divider(height: 1),
-                  KeyValueRow('Payment date', shortDate(receipt.paymentDate)),
-                  const Divider(height: 1),
-                  KeyValueRow('Amount paid', peso(receipt.amountPaid)),
-                  const Divider(height: 1),
-                  KeyValueRow('Payment for', receipt.paymentFor),
-                  if (receipt.rentAmount > 0) ...[
-                    const Divider(height: 1),
-                    KeyValueRow('Rent', peso(receipt.rentAmount)),
-                  ],
-                  if (receipt.utilityAmount > 0) ...[
-                    const Divider(height: 1),
-                    KeyValueRow('Utilities', peso(receipt.utilityAmount)),
-                  ],
-                  if (receipt.unallocatedAmount > 0) ...[
-                    const Divider(height: 1),
-                    KeyValueRow(
-                      'Previous balance',
-                      peso(receipt.unallocatedAmount),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                    child: Column(
+                      children: [
+                        KeyValueRow('Receipt No.', receipt.number),
+                        const Divider(),
+                        KeyValueRow('Tenant', receipt.tenantName),
+                        const Divider(),
+                        KeyValueRow('Room', receipt.roomName),
+                        const Divider(),
+                        KeyValueRow(
+                          'Payment date',
+                          shortDate(receipt.paymentDate),
+                        ),
+                        const Divider(),
+                        KeyValueRow('Amount paid', peso(receipt.amountPaid)),
+                        if (receipt.paymentFor.isNotEmpty) ...[
+                          const Divider(),
+                          KeyValueRow('Payment for', receipt.paymentFor),
+                        ],
+                        if (receipt.rentAmount > 0) ...[
+                          const Divider(),
+                          KeyValueRow('Rent', peso(receipt.rentAmount)),
+                        ],
+                        if (receipt.utilityAmount > 0) ...[
+                          const Divider(),
+                          KeyValueRow('Utilities', peso(receipt.utilityAmount)),
+                        ],
+                        if (receipt.unallocatedAmount > 0) ...[
+                          const Divider(),
+                          KeyValueRow(
+                            'Previous balance',
+                            peso(receipt.unallocatedAmount),
+                          ),
+                        ],
+                        const Divider(),
+                        KeyValueRow(
+                          'Remaining balance',
+                          peso(receipt.remainingBalance),
+                        ),
+                      ],
                     ),
-                  ],
-                  const Divider(height: 1),
-                  KeyValueRow(
-                    'Remaining balance',
-                    peso(receipt.remainingBalance),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 24),
-            OutlinedButton(
+            OutlinedButton.icon(
               onPressed: () {
                 if (afterPayment) {
                   context.read<AppNavigation>().setLandlordTab(1);
@@ -99,7 +134,10 @@ class ReceiptScreen extends StatelessWidget {
                   Navigator.of(context).pop();
                 }
               },
-              child: Text(afterPayment ? 'Back to Rooms' : 'Close'),
+              icon: Icon(
+                afterPayment ? Icons.meeting_room_outlined : Icons.close,
+              ),
+              label: Text(afterPayment ? 'Back to Rooms' : 'Close'),
             ),
           ],
         ),

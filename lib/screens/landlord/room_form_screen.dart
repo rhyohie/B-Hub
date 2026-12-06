@@ -168,137 +168,179 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
         subtitle: 'Enter room and tenant details',
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextFormField(
-                  controller: _name,
-                  decoration: fieldDecoration(
-                    'Room name or number',
-                    hint: 'Room 105',
-                  ),
-                  validator: (value) {
-                    final v = value?.trim() ?? '';
-                    if (v.isEmpty) return 'Room name is required.';
-                    if (widget.controller.nameExists(
-                      v,
-                      exceptId: widget.room?.id,
-                    )) {
-                      return 'A room with this name already exists.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _rent,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: fieldDecoration(
-                    'Monthly rent (PHP)',
-                    hint: '2500',
-                  ),
-                  validator: (value) {
-                    final rent = _parseRent(value);
-                    if (rent == null || !rent.isFinite || rent <= 0) {
-                      return 'Enter a rent amount greater than zero.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _tenant,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: fieldDecoration('Tenant name'),
-                  validator: (value) => (value == null || value.trim().isEmpty)
-                      ? 'Tenant name is required.'
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: fieldDecoration(
-                    'Tenant email',
-                    hint: 'Required to link the tenant\'s account',
-                  ),
-                  validator: (value) {
-                    final v = value?.trim() ?? '';
-                    if (v.isEmpty) return 'Tenant email is required.';
-                    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)
-                        ? null
-                        : 'Enter a valid email address.';
-                  },
-                ),
-                if (!_editing) ...[
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _initialReading,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: fieldDecoration(
-                      'Starting meter reading (optional)',
-                      hint: 'Leave blank for a new meter',
-                    ),
-                    validator: (value) {
-                      final text = value?.trim() ?? '';
-                      if (text.isEmpty) return null;
-                      final reading = double.tryParse(text.replaceAll(',', ''));
-                      if (reading == null || !reading.isFinite || reading < 0) {
-                        return 'Enter a meter reading of zero or more.';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
-                const SizedBox(height: 16),
-                InkWell(
-                  onTap: _pickDate,
-                  child: InputDecorator(
-                    decoration: fieldDecoration(
-                      'Move-in date',
-                      errorText: _dateError,
-                      suffix: const Icon(Icons.calendar_today, size: 20),
-                    ),
-                    child: Text(
-                      _moveIn == null ? 'Select a date' : shortDate(_moveIn!),
-                    ),
-                  ),
-                ),
-                if (_saveError != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _saveError!,
-                    style: const TextStyle(color: AppTheme.overdue),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _busy ? null : _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.blue,
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  child: _busy
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+        child: ContentWidth(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionTitle('Room details'),
+                  InfoCard(
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _name,
+                          decoration: fieldDecoration(
+                            'Room name or number',
+                            hint: 'Room 105',
+                            icon: Icons.meeting_room_outlined,
                           ),
-                        )
-                      : const Text('Save Room'),
-                ),
-              ],
+                          validator: (value) {
+                            final v = value?.trim() ?? '';
+                            if (v.isEmpty) return 'Room name is required.';
+                            if (widget.controller.nameExists(
+                              v,
+                              exceptId: widget.room?.id,
+                            )) {
+                              return 'A room with this name already exists.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _rent,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: fieldDecoration(
+                            'Monthly rent (PHP)',
+                            hint: '2500',
+                            icon: Icons.payments_outlined,
+                          ),
+                          validator: (value) {
+                            final rent = _parseRent(value);
+                            if (rent == null || !rent.isFinite || rent <= 0) {
+                              return 'Enter a rent amount greater than zero.';
+                            }
+                            return null;
+                          },
+                        ),
+                        if (!_editing) ...[
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _initialReading,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: fieldDecoration(
+                              'Starting meter reading (optional)',
+                              hint: 'Leave blank for a new meter',
+                              icon: Icons.speed_outlined,
+                            ),
+                            validator: (value) {
+                              final text = value?.trim() ?? '';
+                              if (text.isEmpty) return null;
+                              final reading = double.tryParse(
+                                text.replaceAll(',', ''),
+                              );
+                              if (reading == null ||
+                                  !reading.isFinite ||
+                                  reading < 0) {
+                                return 'Enter a meter reading of zero or more.';
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SectionTitle('Tenant details'),
+                  InfoCard(
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _tenant,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: fieldDecoration(
+                            'Tenant name',
+                            icon: Icons.person_outline,
+                          ),
+                          validator: (value) =>
+                              (value == null || value.trim().isEmpty)
+                              ? 'Tenant name is required.'
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _email,
+                          keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
+                          decoration: fieldDecoration(
+                            'Tenant email',
+                            hint: 'Required to link the tenant\'s account',
+                            icon: Icons.mail_outline,
+                          ),
+                          validator: (value) {
+                            final v = value?.trim() ?? '';
+                            if (v.isEmpty) {
+                              return 'Tenant email is required.';
+                            }
+                            return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(v)
+                                ? null
+                                : 'Enter a valid email address.';
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSmall,
+                          ),
+                          onTap: _pickDate,
+                          child: InputDecorator(
+                            decoration: fieldDecoration(
+                              'Move-in date',
+                              errorText: _dateError,
+                              icon: Icons.event_outlined,
+                              suffix: const Icon(Icons.arrow_drop_down),
+                            ),
+                            child: Text(
+                              _moveIn == null
+                                  ? 'Select a date'
+                                  : shortDate(_moveIn!),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_saveError != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.overdueLight,
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSmall,
+                        ),
+                      ),
+                      child: Text(
+                        _saveError!,
+                        style: const TextStyle(color: AppTheme.overdue),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _save,
+                    icon: _busy
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: const Text('Save Room'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

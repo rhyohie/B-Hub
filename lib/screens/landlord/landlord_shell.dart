@@ -49,15 +49,22 @@ class _LandlordShellState extends State<LandlordShell> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
               label: 'Home',
             ),
             NavigationDestination(
               icon: Icon(Icons.meeting_room_outlined),
+              selectedIcon: Icon(Icons.meeting_room_rounded),
               label: 'Rooms',
             ),
-            NavigationDestination(icon: Icon(Icons.speed), label: 'Readings'),
+            NavigationDestination(
+              icon: Icon(Icons.speed_outlined),
+              selectedIcon: Icon(Icons.speed_rounded),
+              label: 'Readings',
+            ),
             NavigationDestination(
               icon: Icon(Icons.notifications_outlined),
+              selectedIcon: Icon(Icons.notifications_rounded),
               label: 'Reminders',
             ),
           ],

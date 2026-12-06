@@ -18,3 +18,9 @@ String shortDateTime(DateTime date) => DateFormat('MMM d, h:mm a').format(date);
 /// Reads a number typed by the user (commas allowed). Returns null if invalid.
 double? parseAmount(String? text) =>
     double.tryParse((text ?? '').replaceAll(',', '').trim());
+
+/// First word of a full name, for greetings. Returns "there" when empty.
+String firstName(String fullName) {
+  final parts = fullName.trim().split(RegExp(r'\s+'));
+  return parts.first.isEmpty ? 'there' : parts.first;
+}

@@ -10,6 +10,7 @@ import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import '../../widgets/ui_kit.dart';
 import 'utility_summary_screen.dart';
 
 /// Wireframe 7: Log Meter Readings (Readings tab).
@@ -125,6 +126,34 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
     }
   }
 
+  /// Numbered heading for each step of the form.
+  Widget _stepTitle(int number, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 12,
+            backgroundColor: AppTheme.blue,
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            text,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rooms = context.watch<RoomsController>();
@@ -140,6 +169,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
       body = const MessageView(
         'Add a room with a tenant first. Readings are entered for occupied rooms.',
         icon: Icons.speed,
+        title: 'No occupied rooms',
       );
     } else {
       body = FutureBuilder<Map<String, double>>(
@@ -160,20 +190,26 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
           final previousReadings = previousSnapshot.data!;
           return ContentWidth(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _stepTitle(1, 'Total utility bill'),
                     TextFormField(
                       controller: _bill,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
                       decoration: fieldDecoration(
                         'Total utility bill (PHP)',
                         hint: '3000',
+                        icon: Icons.receipt_long_outlined,
                       ),
                       validator: (value) {
                         final bill = parseAmount(value);
@@ -183,7 +219,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 16),
+                    _stepTitle(2, 'Meter readings'),
                     for (final room in occupied)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
@@ -191,26 +227,63 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                room.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
+                              Row(
+                                children: [
+                                  AvatarBadge(room.tenantName, size: 40),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          room.name,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        Text(
+                                          room.tenantName,
+                                          style: const TextStyle(
+                                            color: AppTheme.muted,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.blueLight,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      'Previous: ${reading(previousReadings[room.id] ?? 0)}',
+                                      style: const TextStyle(
+                                        color: AppTheme.blue,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Previous reading: ${reading(previousReadings[room.id] ?? 0)}',
-                                style: const TextStyle(color: AppTheme.muted),
-                              ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 14),
                               TextFormField(
                                 controller: _controllerFor(room.id),
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                       decimal: true,
                                     ),
-                                decoration: fieldDecoration('New reading'),
+                                decoration: fieldDecoration(
+                                  'New reading',
+                                  icon: Icons.speed_outlined,
+                                ),
                                 validator: (value) {
                                   final current = parseAmount(value);
                                   if (current == null) {
@@ -228,19 +301,38 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                         ),
                       ),
                     if (_formError != null) ...[
-                      Text(
-                        _formError!,
-                        style: const TextStyle(color: AppTheme.overdue),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.overdueLight,
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSmall,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline,
+                              size: 18,
+                              color: AppTheme.overdue,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _formError!,
+                                style: const TextStyle(color: AppTheme.overdue),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                     ],
-                    FilledButton(
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
                       onPressed: () => _calculate(rooms, previousReadings),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.blue,
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      child: const Text('Calculate Shares'),
+                      icon: const Icon(Icons.calculate_outlined),
+                      label: const Text('Calculate Shares'),
                     ),
                   ],
                 ),

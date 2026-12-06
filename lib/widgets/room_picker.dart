@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/room.dart';
@@ -12,6 +14,10 @@ Future<Room?> pickRoom(BuildContext context, List<Room> rooms) {
     showDragHandle: true,
     builder: (sheetContext) {
       final now = DateTime.now();
+      final listHeight = math.min(
+        rooms.length * 72.0,
+        MediaQuery.sizeOf(sheetContext).height * 0.6,
+      );
       return SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -23,16 +29,22 @@ Future<Room?> pickRoom(BuildContext context, List<Room> rooms) {
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ),
-            Flexible(
+            SizedBox(
+              height: listHeight,
               child: ListView(
                 shrinkWrap: true,
                 children: [
                   for (final room in rooms)
-                    ListTile(
-                      title: Text(room.name),
-                      subtitle: Text('${room.tenantName} - ${peso(room.balance)}'),
-                      trailing: StatusChip(room.statusAt(now)),
-                      onTap: () => Navigator.of(sheetContext).pop(room),
+                    Material(
+                      color: Theme.of(sheetContext).colorScheme.surface,
+                      child: ListTile(
+                        title: Text(room.name),
+                        subtitle: Text(
+                          '${room.tenantName} - ${peso(room.balance)}',
+                        ),
+                        trailing: StatusChip(room.statusAt(now)),
+                        onTap: () => Navigator.of(sheetContext).pop(room),
+                      ),
                     ),
                 ],
               ),

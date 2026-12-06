@@ -35,10 +35,12 @@ class TenantShell extends StatelessWidget {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined),
+              selectedIcon: Icon(Icons.account_balance_wallet_rounded),
               label: 'My Balance',
             ),
             NavigationDestination(
               icon: Icon(Icons.notifications_outlined),
+              selectedIcon: Icon(Icons.notifications_rounded),
               label: 'Notifications',
             ),
           ],
