@@ -12,6 +12,8 @@ class AppNavigation extends ChangeNotifier {
   /// 0 My Balance, 1 Notifications.
   int get tenantTab => _tenantTab;
 
+  bool get canReturnToHome => _landlordTab != 0 || _tenantTab != 0;
+
   void setLandlordTab(int index) {
     if (index == _landlordTab) return;
     _landlordTab = index;
@@ -21,6 +23,13 @@ class AppNavigation extends ChangeNotifier {
   void setTenantTab(int index) {
     if (index == _tenantTab) return;
     _tenantTab = index;
+    notifyListeners();
+  }
+
+  void returnToHomeTab() {
+    if (!canReturnToHome) return;
+    _landlordTab = 0;
+    _tenantTab = 0;
     notifyListeners();
   }
 

@@ -44,11 +44,14 @@ document, which is how relationships are made (Firestore has no joins).
 | ownerId | string | FK to `users` (landlord) |
 | name | string | unique per owner (checked in the app) |
 | tenantName | string | |
-| tenantEmail | string or null | lowercase; links a tenant account to the room |
+| tenantEmail | string | lowercase; required by the app to link a tenant account to the room |
 | monthlyRent | number | |
 | moveInDate | timestamp | |
 | dueDate | timestamp | next rent due date |
-| balance | number | amount still owed |
+| balance | number | total still owed; sum of the three outstanding balances |
+| rentBalance | number | outstanding rent |
+| utilityBalance | number | outstanding utility charges |
+| unallocatedBalance | number | legacy amount owed that predates category tracking |
 | utilityCharges | number | cumulative allocated utility charges |
 | lastMeterReading | number | last applied meter value; starts at 0 |
 | createdAt | timestamp | |
@@ -59,7 +62,10 @@ document, which is how relationships are made (Firestore has no joins).
 | paymentId (document id) | string | |
 | roomId | string | FK to `rooms` |
 | ownerId | string | FK to `users` |
-| amount | number | greater than zero |
+| amount | number | total payment; sum of its category amounts |
+| rentAmount | number | payment applied to rent |
+| utilityAmount | number | payment applied to utilities |
+| unallocatedAmount | number | payment applied to a legacy unallocated balance |
 | paymentDate | timestamp | not in the future |
 | createdAt | timestamp | |
 
@@ -73,6 +79,7 @@ document, which is how relationships are made (Firestore has no joins).
 | tenantEmail | string or null | tenant access scope |
 | tenantName, roomName | string | copied so the receipt never changes |
 | amountPaid, remainingBalance | number | |
+| rentAmount, utilityAmount, unallocatedAmount | number | payment allocation by category |
 | paymentDate | timestamp | |
 
 ### meterReadings
@@ -118,6 +125,7 @@ erDiagram
 ```
 
 - One landlord (`users`) owns many `rooms`.
+- A room's total balance is the sum of rent, utility, and unallocated balances.
 - A tenant account is linked to one room by matching `users.email` with
   `rooms.tenantEmail`.
 - A room has many `payments`; each payment creates exactly one `receipts`
@@ -128,17 +136,29 @@ erDiagram
 
 ## 4. Multi-document writes
 
-- Record payment: add `payments`, add `receipts`, and lower `rooms.balance`
-  in one Firestore transaction. A generated receipt identifier prevents
-  collisions without maintaining a global counter.
+- Record payment: add `payments`, add `receipts`, and lower the selected room
+  balance categories in one Firestore transaction. A generated receipt
+  identifier prevents collisions without maintaining a global counter.
 - Apply utility charges: add one `utilityBills` document, add each
   `meterReadings` document, and increment the corresponding room balances,
   utility totals, and last readings in one Firestore transaction. It rejects
   stale readings so the same usage cannot be charged twice.
 
+Existing room documents without category fields are read with their entire
+balance as unallocated. The first edit, utility charge, or payment writes the
+category fields while preserving that amount. Older receipts without payment
+allocation are displayed as unallocated history.
+
+Rent is initially charged when a room is created and adjusted when the monthly
+rent changes. Automatic recurring monthly rent charges are not scheduled by
+this app.
+
 Meter history starts at zero when a room has no saved reading. The Room Form
 accepts an optional starting meter value so an existing meter can be
-baselined before the first bill.
+baselined before the first bill. Tenant email is required when adding or
+editing a room. Editing monthly rent adjusts the outstanding balance by the
+rent difference (with the result floored at zero). Changing the move-in date
+recalculates the due date to one month after that date.
 
 ## 5. Access controls and deployment
 

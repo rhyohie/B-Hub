@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'room_balance.dart';
+
 enum RoomStatus { paid, unpaid, overdue }
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -30,6 +32,9 @@ class Room {
     required this.balance,
     this.lastMeterReading = 0,
     this.utilityCharges = 0,
+    this.rentBalance = 0,
+    this.utilityBalance = 0,
+    this.unallocatedBalance = 0,
   });
 
   final String id;
@@ -45,10 +50,28 @@ class Room {
   final double balance;
   final double lastMeterReading;
   final double utilityCharges;
+  final double rentBalance;
+  final double utilityBalance;
+  final double unallocatedBalance;
+
+  RoomBalance get balanceBreakdown => RoomBalance(
+    rent: rentBalance,
+    utilities: utilityBalance,
+    unallocated: unallocatedBalance,
+  );
 
   /// The first rent due date is one month after the move-in date.
   static DateTime firstDueDate(DateTime moveIn) =>
       DateTime(moveIn.year, moveIn.month + 1, moveIn.day);
+
+  static DateTime dueDateAfterMoveInChange({
+    required DateTime previousMoveIn,
+    required DateTime currentDueDate,
+    required DateTime newMoveIn,
+  }) {
+    if (dateOnly(previousMoveIn) == dateOnly(newMoveIn)) return currentDueDate;
+    return firstDueDate(newMoveIn);
+  }
 
   RoomStatus statusAt(DateTime now) {
     if (balance <= 0) return RoomStatus.paid;
@@ -68,6 +91,7 @@ class Room {
 
   factory Room.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? <String, dynamic>{};
+    final balanceBreakdown = RoomBalance.fromData(d);
     DateTime date(dynamic v) => v is Timestamp ? v.toDate() : DateTime.now();
     final email = d['tenantEmail'] as String?;
     return Room(
@@ -79,9 +103,12 @@ class Room {
       monthlyRent: ((d['monthlyRent'] ?? 0) as num).toDouble(),
       moveInDate: date(d['moveInDate']),
       dueDate: date(d['dueDate']),
-      balance: ((d['balance'] ?? 0) as num).toDouble(),
+      balance: balanceBreakdown.total,
       lastMeterReading: ((d['lastMeterReading'] ?? 0) as num).toDouble(),
       utilityCharges: ((d['utilityCharges'] ?? 0) as num).toDouble(),
+      rentBalance: balanceBreakdown.rent,
+      utilityBalance: balanceBreakdown.utilities,
+      unallocatedBalance: balanceBreakdown.unallocated,
     );
   }
 
@@ -94,19 +121,20 @@ class Room {
     'monthlyRent': monthlyRent,
     'moveInDate': Timestamp.fromDate(moveInDate),
     'dueDate': Timestamp.fromDate(dueDate),
-    'balance': balance,
     'lastMeterReading': lastMeterReading,
     'utilityCharges': utilityCharges,
+    ...balanceBreakdown.toFirestore(),
     'createdAt': FieldValue.serverTimestamp(),
   };
 
-  /// Data written when a room is edited. Balance and due date are not
-  /// changed here because payments and utility charges manage them.
-  Map<String, dynamic> toEditMap() => {
+  /// Data written when a room is edited.
+  Map<String, dynamic> toEditMap({required RoomBalance balances}) => {
     'name': name,
     'tenantName': tenantName,
     'tenantEmail': tenantEmail,
     'monthlyRent': monthlyRent,
     'moveInDate': Timestamp.fromDate(moveInDate),
+    'dueDate': Timestamp.fromDate(dueDate),
+    ...balances.toFirestore(),
   };
 }

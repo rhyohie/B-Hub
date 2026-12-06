@@ -11,7 +11,6 @@ import '../../widgets/common.dart';
 import 'payment_flow.dart';
 import 'room_form_screen.dart';
 
-/// Wireframe 2: Landlord Dashboard.
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.user, required this.repo});
 
@@ -22,7 +21,8 @@ class DashboardScreen extends StatelessWidget {
     final controller = context.read<RoomsController>();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => RoomFormScreen(user: user, repo: repo, controller: controller),
+        builder: (_) =>
+            RoomFormScreen(user: user, repo: repo, controller: controller),
       ),
     );
   }
@@ -34,13 +34,43 @@ class DashboardScreen extends StatelessWidget {
     return days == 1 ? 'Due in 1 day' : 'Due in $days days';
   }
 
-  Widget _stat(String title, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _stat(String title, String value, IconData icon) {
+    return Row(
       children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        const SizedBox(height: 6),
-        Text(value, style: const TextStyle(color: AppTheme.muted)),
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppTheme.softBlue,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: AppTheme.blue, size: 21),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppTheme.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: AppTheme.ink,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -71,7 +101,11 @@ class DashboardScreen extends StatelessWidget {
                   Expanded(
                     child: InfoCard(
                       onTap: () => nav.setLandlordTab(1),
-                      child: _stat('Rooms', '${c.occupiedCount} occupied rooms'),
+                      child: _stat(
+                        'Rooms',
+                        '${c.occupiedCount} occupied',
+                        Icons.meeting_room_outlined,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -79,7 +113,8 @@ class DashboardScreen extends StatelessWidget {
                     child: InfoCard(
                       child: _stat(
                         'Balances',
-                        '${c.paidCount(now)} paid | ${c.unpaidCount(now)} unpaid',
+                        '${c.paidCount(now)} paid · ${c.unpaidCount(now)} due',
+                        Icons.account_balance_wallet_outlined,
                       ),
                     ),
                   ),
@@ -92,8 +127,12 @@ class DashboardScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Due soon / overdue',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    'Needs attention',
+                    style: TextStyle(
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   if (attention.isEmpty)
@@ -106,7 +145,9 @@ class DashboardScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         children: [
-                          Expanded(child: Text('${room.name} - ${room.tenantName}')),
+                          Expanded(
+                            child: Text('${room.name} - ${room.tenantName}'),
+                          ),
                           StatusChip(
                             room.statusAt(now) == RoomStatus.overdue
                                 ? RoomStatus.overdue
@@ -120,31 +161,32 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-            const Text('Quick actions', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SectionTitle('Quick actions'),
             const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: AppTheme.blue),
+                  child: FilledButton.icon(
                     onPressed: () => _openRoomForm(context),
-                    child: const Text('Add Room'),
+                    icon: const Icon(Icons.add_home_outlined),
+                    label: const Text('Add room'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: AppTheme.blue),
+                  child: FilledButton.icon(
                     onPressed: () => startRecordPayment(context),
-                    child: const Text('Record Payment'),
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('Payment'),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            OutlinedButton(
+            OutlinedButton.icon(
               onPressed: () => nav.setLandlordTab(2),
-              child: const Text('Log Meter Readings'),
+              icon: const Icon(Icons.speed_outlined),
+              label: const Text('Log meter readings'),
             ),
           ],
         ),

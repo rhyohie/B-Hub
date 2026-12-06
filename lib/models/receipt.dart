@@ -14,6 +14,9 @@ class Receipt {
     required this.paymentDate,
     required this.amountPaid,
     required this.remainingBalance,
+    required this.rentAmount,
+    required this.utilityAmount,
+    required this.unallocatedAmount,
   });
 
   final String id;
@@ -27,9 +30,26 @@ class Receipt {
   final DateTime paymentDate;
   final double amountPaid;
   final double remainingBalance;
+  final double rentAmount;
+  final double utilityAmount;
+  final double unallocatedAmount;
+
+  String get paymentFor {
+    final categories = <String>[
+      if (rentAmount > 0) 'Rent',
+      if (utilityAmount > 0) 'Utilities',
+      if (unallocatedAmount > 0) 'Previous balance',
+    ];
+    return categories.isEmpty ? 'Unallocated balance' : categories.join(' + ');
+  }
 
   factory Receipt.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();
+    final amountPaid = (data['amountPaid'] as num).toDouble();
+    final hasAllocation =
+        data.containsKey('rentAmount') &&
+        data.containsKey('utilityAmount') &&
+        data.containsKey('unallocatedAmount');
     return Receipt(
       id: doc.id,
       number: data['number'] as String,
@@ -40,8 +60,17 @@ class Receipt {
       roomName: data['roomName'] as String,
       tenantName: data['tenantName'] as String,
       paymentDate: (data['paymentDate'] as Timestamp).toDate(),
-      amountPaid: (data['amountPaid'] as num).toDouble(),
+      amountPaid: amountPaid,
       remainingBalance: (data['remainingBalance'] as num).toDouble(),
+      rentAmount: hasAllocation
+          ? ((data['rentAmount'] ?? 0) as num).toDouble()
+          : 0,
+      utilityAmount: hasAllocation
+          ? ((data['utilityAmount'] ?? 0) as num).toDouble()
+          : 0,
+      unallocatedAmount: hasAllocation
+          ? ((data['unallocatedAmount'] ?? 0) as num).toDouble()
+          : amountPaid,
     );
   }
 }

@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/receipt.dart';
 import '../models/reminder_log.dart';
 import '../models/room.dart';
+import '../models/room_balance.dart';
 import '../models/utility.dart';
 
 String backendErrorMessage(Object error, {required String fallback}) {
@@ -50,11 +49,13 @@ class BackendRepository {
 
   Future<Receipt> recordPayment({
     required Room room,
-    required double amount,
+    required BalanceAllocation allocation,
     required DateTime date,
   }) async {
-    if (!amount.isFinite || amount <= 0) {
-      throw ArgumentError.value(amount, 'amount', 'Must be greater than zero.');
+    if (!allocation.isValid || allocation.total <= 0) {
+      throw ArgumentError(
+        'Payment allocations must be valid and greater than zero.',
+      );
     }
     if (dateOnly(date).isAfter(dateOnly(DateTime.now()))) {
       throw ArgumentError.value(date, 'date', 'Cannot be in the future.');
@@ -75,11 +76,12 @@ class BackendRepository {
         );
       }
 
-      final balance = ((roomData['balance'] ?? 0) as num).toDouble();
-      if (balance <= 0) {
+      final balances = RoomBalance.fromData(roomData);
+      if (balances.total <= 0) {
         throw StateError('This room has no outstanding balance.');
       }
-      final remaining = math.max(0.0, balance - amount).toDouble();
+      final remainingBalances = balances.applyPayment(allocation);
+      final amount = allocation.total;
       final paymentDate = dateOnly(date);
       final receiptNumber =
           'R-${paymentDate.year}-${receiptRef.id.substring(0, 8).toUpperCase()}';
@@ -91,6 +93,7 @@ class BackendRepository {
         'roomId': room.id,
         'ownerId': room.ownerId,
         'amount': amount,
+        ...allocation.toFirestore(),
         'paymentDate': Timestamp.fromDate(paymentDate),
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -103,11 +106,12 @@ class BackendRepository {
         'tenantName': tenantName,
         'roomName': roomName,
         'amountPaid': amount,
-        'remainingBalance': remaining,
+        'remainingBalance': remainingBalances.total,
+        ...allocation.toFirestore(),
         'paymentDate': Timestamp.fromDate(paymentDate),
         'createdAt': FieldValue.serverTimestamp(),
       });
-      transaction.update(roomRef, {'balance': remaining});
+      transaction.update(roomRef, remainingBalances.toFirestore());
 
       return Receipt(
         id: receiptRef.id,
@@ -120,7 +124,10 @@ class BackendRepository {
         tenantName: tenantName,
         paymentDate: paymentDate,
         amountPaid: amount,
-        remainingBalance: remaining,
+        remainingBalance: remainingBalances.total,
+        rentAmount: allocation.rent,
+        utilityAmount: allocation.utilities,
+        unallocatedAmount: allocation.unallocated,
       );
     });
   }
@@ -259,7 +266,7 @@ class BackendRepository {
             ? dueTimestamp.toDate()
             : share.room.dueDate;
         final roomUpdate = <String, dynamic>{
-          'balance': FieldValue.increment(share.share),
+          ...RoomBalance.fromData(data).addUtilities(share.share).toFirestore(),
           'utilityCharges': FieldValue.increment(share.share),
           'lastMeterReading': share.current,
         };

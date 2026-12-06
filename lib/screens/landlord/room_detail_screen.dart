@@ -80,7 +80,37 @@ class RoomDetailScreen extends StatelessWidget {
                               room.tenantEmail ?? 'Not linked',
                             ),
                             KeyValueRow('Monthly rent', peso(room.monthlyRent)),
-                            KeyValueRow('Balance', peso(room.balance)),
+                            KeyValueRow(
+                              'Rent outstanding',
+                              peso(room.rentBalance),
+                            ),
+                            KeyValueRow(
+                              'Utilities outstanding',
+                              peso(room.utilityBalance),
+                            ),
+                            if (room.unallocatedBalance > 0)
+                              KeyValueRow(
+                                'Previous unallocated balance',
+                                peso(room.unallocatedBalance),
+                              ),
+                            KeyValueRow(
+                              'Utilities charged (to date)',
+                              peso(room.utilityCharges),
+                            ),
+                            KeyValueRow(
+                              'Total balance due',
+                              peso(room.balance),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 4),
+                              child: Text(
+                                'Total due is the sum of remaining balances. Payments reduce the categories selected on each payment.',
+                                style: TextStyle(
+                                  color: AppTheme.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
                             KeyValueRow('Due date', shortDate(room.dueDate)),
                             KeyValueRow(
                               'Move-in date',
@@ -202,8 +232,22 @@ class RoomDetailScreen extends StatelessWidget {
                                     child: Row(
                                       children: [
                                         Expanded(
-                                          child: Text(
-                                            '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'For ${receipt.paymentFor} · Balance after: ${peso(receipt.remainingBalance)}',
+                                                style: const TextStyle(
+                                                  color: AppTheme.muted,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                         Text(

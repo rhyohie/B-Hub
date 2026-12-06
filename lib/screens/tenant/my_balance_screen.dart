@@ -108,7 +108,23 @@ class MyBalanceScreen extends StatelessWidget {
                             bold: false,
                           ),
                           KeyValueRow(
-                            'Utility charges',
+                            'Rent outstanding',
+                            peso(room.rentBalance),
+                            bold: false,
+                          ),
+                          KeyValueRow(
+                            'Utilities outstanding',
+                            peso(room.utilityBalance),
+                            bold: false,
+                          ),
+                          if (room.unallocatedBalance > 0)
+                            KeyValueRow(
+                              'Previous unallocated balance',
+                              peso(room.unallocatedBalance),
+                              bold: false,
+                            ),
+                          KeyValueRow(
+                            'Utilities charged (to date)',
                             peso(room.utilityCharges),
                             bold: false,
                           ),
@@ -154,8 +170,21 @@ class MyBalanceScreen extends StatelessWidget {
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${receipt.number}  |  ${shortDate(receipt.paymentDate)}',
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'For ${receipt.paymentFor} · Balance after: ${peso(receipt.remainingBalance)}',
+                                      style: const TextStyle(
+                                        color: AppTheme.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               Text(

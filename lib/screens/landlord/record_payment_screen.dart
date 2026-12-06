@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/room.dart';
+import '../../models/room_balance.dart';
 import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
 import '../shared/receipt_screen.dart';
+
+enum _PaymentPurpose { rent, utilities, unallocated, split }
 
 /// Wireframe 5: Record Payment (the main transaction).
 ///
@@ -24,6 +27,10 @@ class RecordPaymentScreen extends StatefulWidget {
 class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amount;
+  late final TextEditingController _rentAmount;
+  late final TextEditingController _utilityAmount;
+  late final TextEditingController _unallocatedAmount;
+  late _PaymentPurpose _purpose;
   late DateTime _date;
   String? _dateError;
   String? _saveError;
@@ -32,15 +39,58 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   @override
   void initState() {
     super.initState();
+    final room = widget.room;
+    _purpose = room.unallocatedBalance > 0
+        ? _PaymentPurpose.unallocated
+        : room.rentBalance > 0
+        ? _PaymentPurpose.rent
+        : _PaymentPurpose.utilities;
     _amount = TextEditingController(
-      text: widget.room.balance.toStringAsFixed(2),
+      text: _availableFor(_purpose).toStringAsFixed(2),
     );
+    _rentAmount = TextEditingController();
+    _utilityAmount = TextEditingController();
+    _unallocatedAmount = TextEditingController();
     _date = dateOnly(DateTime.now());
+  }
+
+  double _availableFor(_PaymentPurpose purpose) {
+    final room = widget.room;
+    switch (purpose) {
+      case _PaymentPurpose.rent:
+        return room.rentBalance;
+      case _PaymentPurpose.utilities:
+        return room.utilityBalance;
+      case _PaymentPurpose.unallocated:
+        return room.unallocatedBalance;
+      case _PaymentPurpose.split:
+        return room.balance;
+    }
+  }
+
+  BalanceAllocation get _allocation {
+    if (_purpose == _PaymentPurpose.split) {
+      return BalanceAllocation(
+        rent: parseAmount(_rentAmount.text) ?? 0,
+        utilities: parseAmount(_utilityAmount.text) ?? 0,
+        unallocated: parseAmount(_unallocatedAmount.text) ?? 0,
+      );
+    }
+    final amount = parseAmount(_amount.text) ?? 0;
+    return switch (_purpose) {
+      _PaymentPurpose.rent => BalanceAllocation(rent: amount),
+      _PaymentPurpose.utilities => BalanceAllocation(utilities: amount),
+      _PaymentPurpose.unallocated => BalanceAllocation(unallocated: amount),
+      _PaymentPurpose.split => const BalanceAllocation(),
+    };
   }
 
   @override
   void dispose() {
     _amount.dispose();
+    _rentAmount.dispose();
+    _utilityAmount.dispose();
+    _unallocatedAmount.dispose();
     super.dispose();
   }
 
@@ -69,6 +119,14 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     }
     if (!ok) return;
 
+    final allocation = _allocation;
+    if (!allocation.isValid || allocation.total <= 0) {
+      setState(() {
+        _saveError = 'Enter a payment amount greater than zero.';
+      });
+      return;
+    }
+
     setState(() {
       _saving = true;
       _saveError = null;
@@ -76,7 +134,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     try {
       final receipt = await context.read<BackendRepository>().recordPayment(
         room: widget.room,
-        amount: parseAmount(_amount.text)!,
+        allocation: allocation,
         date: _date,
       );
       if (!mounted) return;
@@ -100,9 +158,63 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     }
   }
 
+  String? _validateAmount(String? value, double available) {
+    final amount = parseAmount(value);
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      return 'Enter an amount greater than zero.';
+    }
+    if (amount > available) {
+      return 'Cannot exceed ${peso(available)} outstanding.';
+    }
+    return null;
+  }
+
+  String? _validateSplitAmount(String? value, double available) {
+    if ((value ?? '').trim().isEmpty) return null;
+    final amount = parseAmount(value);
+    if (amount == null || !amount.isFinite || amount < 0) {
+      return 'Enter a valid amount or leave blank.';
+    }
+    if (amount > available) {
+      return 'Cannot exceed ${peso(available)} outstanding.';
+    }
+    return null;
+  }
+
+  Widget _splitAmountField({
+    required TextEditingController controller,
+    required String label,
+    required double available,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: fieldDecoration(label, hint: '0.00'),
+        onChanged: (_) => setState(() {}),
+        validator: (value) => _validateSplitAmount(value, available),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final room = widget.room;
+    final purposes = <_PaymentPurpose>[
+      if (room.rentBalance > 0) _PaymentPurpose.rent,
+      if (room.utilityBalance > 0) _PaymentPurpose.utilities,
+      if (room.unallocatedBalance > 0) _PaymentPurpose.unallocated,
+      _PaymentPurpose.split,
+    ];
+
+    String purposeLabel(_PaymentPurpose purpose) => switch (purpose) {
+      _PaymentPurpose.rent => 'Rent',
+      _PaymentPurpose.utilities => 'Utilities',
+      _PaymentPurpose.unallocated => 'Previous unallocated balance',
+      _PaymentPurpose.split => 'Split payment',
+    };
+
     return Scaffold(
       appBar: bhAppBar(
         context,
@@ -131,26 +243,82 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                       const SizedBox(height: 6),
                       KeyValueRow('Room', room.name),
                       KeyValueRow('Tenant', room.tenantName),
-                      KeyValueRow('Current balance', peso(room.balance)),
+                      KeyValueRow('Rent due', peso(room.rentBalance)),
+                      KeyValueRow('Utilities due', peso(room.utilityBalance)),
+                      if (room.unallocatedBalance > 0)
+                        KeyValueRow(
+                          'Previous unallocated balance',
+                          peso(room.unallocatedBalance),
+                        ),
+                      KeyValueRow('Total due', peso(room.balance)),
                       KeyValueRow('Due date', shortDate(room.dueDate)),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
-                  controller: _amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: fieldDecoration('Payment amount (PHP)'),
-                  validator: (value) {
-                    final amount = parseAmount(value);
-                    if (amount == null || amount <= 0) {
-                      return 'Enter an amount greater than zero.';
-                    }
-                    return null;
-                  },
+                DropdownButtonFormField<_PaymentPurpose>(
+                  initialValue: _purpose,
+                  decoration: fieldDecoration('Payment for'),
+                  items: [
+                    for (final purpose in purposes)
+                      DropdownMenuItem(
+                        value: purpose,
+                        child: Text(purposeLabel(purpose)),
+                      ),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (purpose) {
+                          if (purpose == null) return;
+                          setState(() {
+                            _purpose = purpose;
+                            if (purpose != _PaymentPurpose.split) {
+                              _amount.text = _availableFor(purpose)
+                                  .toStringAsFixed(2);
+                            }
+                          });
+                        },
                 ),
+                if (_purpose == _PaymentPurpose.split) ...[
+                  _splitAmountField(
+                    controller: _rentAmount,
+                    label: 'Rent payment (PHP)',
+                    available: room.rentBalance,
+                  ),
+                  _splitAmountField(
+                    controller: _utilityAmount,
+                    label: 'Utility payment (PHP)',
+                    available: room.utilityBalance,
+                  ),
+                  if (room.unallocatedBalance > 0)
+                    _splitAmountField(
+                      controller: _unallocatedAmount,
+                      label: 'Previous balance payment (PHP)',
+                      available: room.unallocatedBalance,
+                    ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Payment total: ${peso(_allocation.total)}',
+                    style: const TextStyle(
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: fieldDecoration(
+                      'Payment amount (PHP)',
+                      hint: 'Enter an amount up to the outstanding balance',
+                    ),
+                    validator: (value) =>
+                        _validateAmount(value, _availableFor(_purpose)),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 InkWell(
                   onTap: _pickDate,

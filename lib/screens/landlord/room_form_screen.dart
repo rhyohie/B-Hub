@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/rooms_controller.dart';
 import '../../models/app_user.dart';
 import '../../models/room.dart';
+import '../../services/backend_repository.dart';
 import '../../services/room_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
@@ -103,6 +104,13 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     final rent = _parseRent(_rent.text)!;
     final email = _email.text.trim().toLowerCase();
     final moveIn = dateOnly(_moveIn!);
+    final dueDate = existing == null
+        ? Room.firstDueDate(moveIn)
+        : Room.dueDateAfterMoveInChange(
+            previousMoveIn: existing.moveInDate,
+            currentDueDate: existing.dueDate,
+            newMoveIn: moveIn,
+          );
 
     final room = Room(
       id: existing?.id ?? '',
@@ -112,8 +120,11 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
       tenantEmail: email.isEmpty ? null : email,
       monthlyRent: rent,
       moveInDate: moveIn,
-      dueDate: existing?.dueDate ?? Room.firstDueDate(moveIn),
+      dueDate: dueDate,
       balance: existing?.balance ?? rent,
+      rentBalance: existing?.rentBalance ?? rent,
+      utilityBalance: existing?.utilityBalance ?? 0,
+      unallocatedBalance: existing?.unallocatedBalance ?? 0,
       lastMeterReading:
           existing?.lastMeterReading ??
           (double.tryParse(_initialReading.text.replaceAll(',', '').trim()) ??
@@ -134,12 +145,15 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
       messenger.showSnackBar(
         SnackBar(content: Text(_editing ? 'Room updated.' : 'Room saved.')),
       );
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _saveError =
-              'Could not save the room. Check your connection and try again.';
+          _saveError = backendErrorMessage(
+            error,
+            fallback:
+                'Could not save the room. Check your connection and try again.',
+          );
         });
       }
     }
@@ -191,7 +205,7 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                   ),
                   validator: (value) {
                     final rent = _parseRent(value);
-                    if (rent == null || rent <= 0) {
+                    if (rent == null || !rent.isFinite || rent <= 0) {
                       return 'Enter a rent amount greater than zero.';
                     }
                     return null;
@@ -212,12 +226,12 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   decoration: fieldDecoration(
-                    'Tenant email (optional)',
-                    hint: 'Used to link the tenant\'s account',
+                    'Tenant email',
+                    hint: 'Required to link the tenant\'s account',
                   ),
                   validator: (value) {
                     final v = value?.trim() ?? '';
-                    if (v.isEmpty) return null;
+                    if (v.isEmpty) return 'Tenant email is required.';
                     return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)
                         ? null
                         : 'Enter a valid email address.';

@@ -6,7 +6,6 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
-/// Wireframe 1: Login and Role Selection (with account creation).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -66,144 +65,208 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: bhAppBar(
-        context,
-        'BH Hub',
-        subtitle: 'Sign in to manage or view your room',
-      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Account type',
-                      style: TextStyle(color: AppTheme.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<UserRole>(
-                      segments: const [
-                        ButtonSegment(
-                          value: UserRole.landlord,
-                          label: Text('Landlord'),
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppTheme.blue,
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        ButtonSegment(
-                          value: UserRole.tenant,
-                          label: Text('Tenant'),
-                        ),
-                      ],
-                      selected: {_role},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (selection) =>
-                              setState(() => _role = selection.first),
-                    ),
-                    const SizedBox(height: 16),
-                    if (_registerMode) ...[
-                      TextFormField(
-                        controller: _nameController,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: fieldDecoration('Full name'),
-                        validator: (value) =>
-                            (value == null || value.trim().isEmpty)
-                                ? 'Full name is required.'
-                                : null,
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      decoration: fieldDecoration(
-                        'Email',
-                        hint: 'name@example.com',
-                      ),
-                      validator: (value) {
-                        final v = value?.trim() ?? '';
-                        if (v.isEmpty) return 'Email is required.';
-                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                            .hasMatch(v)) {
-                          return 'Enter a valid email address.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _hidePassword,
-                      decoration: fieldDecoration(
-                        'Password',
-                        suffix: IconButton(
-                          tooltip: _hidePassword
-                              ? 'Show password'
-                              : 'Hide password',
-                          icon: Icon(
-                            _hidePassword
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                          onPressed: () =>
-                              setState(() => _hidePassword = !_hidePassword),
+                        child: const Icon(
+                          Icons.apartment_rounded,
+                          color: Colors.white,
+                          size: 23,
                         ),
                       ),
-                      validator: (value) {
-                        final v = value ?? '';
-                        if (v.isEmpty) return 'Password is required.';
-                        if (_registerMode && v.length < 6) {
-                          return 'Use at least 6 characters.';
-                        }
-                        return null;
-                      },
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: const TextStyle(color: AppTheme.overdue),
+                      const SizedBox(width: 12),
+                      const Text(
+                        'BH Hub',
+                        style: TextStyle(
+                          color: AppTheme.ink,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.blue,
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      child: _busy
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                  ),
+                  const SizedBox(height: 36),
+                  Text(
+                    _registerMode ? 'Create your account' : 'Welcome back',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _registerMode
+                        ? 'Set up your BH Hub account to get started.'
+                        : 'Sign in to manage your property or view your balance.',
+                    style: const TextStyle(
+                      color: AppTheme.muted,
+                      fontSize: 15,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'I am a',
+                              style: TextStyle(
+                                color: AppTheme.muted,
+                                fontWeight: FontWeight.w600,
                               ),
-                            )
-                          : Text(_registerMode ? 'Create Account' : 'Sign In'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                                _registerMode = !_registerMode;
-                                _error = null;
-                              }),
-                      child: Text(
-                        _registerMode
-                            ? 'Already have an account? Sign in'
-                            : 'New to BH Hub? Create an account',
+                            ),
+                            const SizedBox(height: 10),
+                            SegmentedButton<UserRole>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: UserRole.landlord,
+                                  icon: Icon(Icons.home_work_outlined),
+                                  label: Text('Landlord'),
+                                ),
+                                ButtonSegment(
+                                  value: UserRole.tenant,
+                                  icon: Icon(Icons.key_outlined),
+                                  label: Text('Tenant'),
+                                ),
+                              ],
+                              selected: {_role},
+                              onSelectionChanged: _busy
+                                  ? null
+                                  : (selection) =>
+                                        setState(() => _role = selection.first),
+                            ),
+                            const SizedBox(height: 20),
+                            if (_registerMode) ...[
+                              TextFormField(
+                                controller: _nameController,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: fieldDecoration('Full name'),
+                                validator: (value) =>
+                                    (value == null || value.trim().isEmpty)
+                                    ? 'Full name is required.'
+                                    : null,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              autocorrect: false,
+                              decoration: fieldDecoration(
+                                'Email address',
+                                hint: 'name@example.com',
+                              ),
+                              validator: (value) {
+                                final v = value?.trim() ?? '';
+                                if (v.isEmpty) return 'Email is required.';
+                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(v)) {
+                                  return 'Enter a valid email address.';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _passwordController,
+                              obscureText: _hidePassword,
+                              decoration: fieldDecoration(
+                                'Password',
+                                suffix: IconButton(
+                                  tooltip: _hidePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  icon: Icon(
+                                    _hidePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _hidePassword = !_hidePassword,
+                                  ),
+                                ),
+                              ),
+                              validator: (value) {
+                                final v = value ?? '';
+                                if (v.isEmpty) return 'Password is required.';
+                                if (_registerMode && v.length < 6) {
+                                  return 'Use at least 6 characters.';
+                                }
+                                return null;
+                              },
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                _error!,
+                                style: const TextStyle(color: AppTheme.overdue),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            FilledButton(
+                              onPressed: _busy ? null : _submit,
+                              child: _busy
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      _registerMode
+                                          ? 'Create account'
+                                          : 'Sign in',
+                                    ),
+                            ),
+                            const SizedBox(height: 4),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      _registerMode = !_registerMode;
+                                      _error = null;
+                                    }),
+                              child: Text(
+                                _registerMode
+                                    ? 'Already have an account? Sign in'
+                                    : 'New to BH Hub? Create an account',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'A simpler way to manage your rental.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppTheme.muted, fontSize: 13),
+                  ),
+                ],
               ),
             ),
           ),

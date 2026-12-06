@@ -21,6 +21,18 @@ service cloud.firestore {
         get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid;
     }
 
+    function hasValidRoomBalance(data) {
+      return data.balance is number
+        && data.rentBalance is number
+        && data.utilityBalance is number
+        && data.unallocatedBalance is number
+        && data.balance >= 0
+        && data.rentBalance >= 0
+        && data.utilityBalance >= 0
+        && data.unallocatedBalance >= 0
+        && data.balance == data.rentBalance + data.utilityBalance + data.unallocatedBalance;
+    }
+
     // A user can read and create only their own profile.
     // The role and email cannot be changed after the profile is created.
     match /users/{uid} {
@@ -44,17 +56,18 @@ service cloud.firestore {
         && request.resource.data.name.size() > 0
         && request.resource.data.monthlyRent is number
         && request.resource.data.monthlyRent > 0
-        && request.resource.data.balance is number
-        && request.resource.data.balance >= 0
+        && hasValidRoomBalance(request.resource.data)
         && (
           request.resource.data.tenantEmail is string ||
           request.resource.data.tenantEmail == null
         );
       allow update: if isLandlord() && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
+        && hasValidRoomBalance(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'tenantName', 'tenantEmail', 'monthlyRent', 'moveInDate',
-          'balance', 'dueDate', 'utilityCharges', 'lastMeterReading'
+          'balance', 'rentBalance', 'utilityBalance', 'unallocatedBalance',
+          'dueDate', 'utilityCharges', 'lastMeterReading'
         ]);
       allow delete: if isLandlord() && resource.data.ownerId == request.auth.uid;
     }
@@ -66,6 +79,16 @@ service cloud.firestore {
         && ownsRoom(request.resource.data.roomId)
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
+        && request.resource.data.rentAmount is number
+        && request.resource.data.utilityAmount is number
+        && request.resource.data.unallocatedAmount is number
+        && request.resource.data.rentAmount >= 0
+        && request.resource.data.utilityAmount >= 0
+        && request.resource.data.unallocatedAmount >= 0
+        && request.resource.data.amount
+          == request.resource.data.rentAmount
+            + request.resource.data.utilityAmount
+            + request.resource.data.unallocatedAmount
         && request.resource.data.paymentDate <= request.time;
       allow update, delete: if false;
     }
@@ -83,10 +106,25 @@ service cloud.firestore {
           == request.resource.data.roomId
         && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.ownerId
           == request.auth.uid
+        && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.amount
+          == request.resource.data.amountPaid
+        && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.rentAmount
+          == request.resource.data.rentAmount
+        && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.utilityAmount
+          == request.resource.data.utilityAmount
+        && getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.unallocatedAmount
+          == request.resource.data.unallocatedAmount
         && get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.tenantEmail
           == request.resource.data.tenantEmail
         && request.resource.data.amountPaid is number
         && request.resource.data.amountPaid > 0
+        && request.resource.data.rentAmount is number
+        && request.resource.data.utilityAmount is number
+        && request.resource.data.unallocatedAmount is number
+        && request.resource.data.amountPaid
+          == request.resource.data.rentAmount
+            + request.resource.data.utilityAmount
+            + request.resource.data.unallocatedAmount
         && request.resource.data.remainingBalance is number
         && request.resource.data.remainingBalance >= 0;
       allow update, delete: if false;

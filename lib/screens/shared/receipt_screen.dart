@@ -65,6 +65,23 @@ class ReceiptScreen extends StatelessWidget {
                   const Divider(height: 1),
                   KeyValueRow('Amount paid', peso(receipt.amountPaid)),
                   const Divider(height: 1),
+                  KeyValueRow('Payment for', receipt.paymentFor),
+                  if (receipt.rentAmount > 0) ...[
+                    const Divider(height: 1),
+                    KeyValueRow('Rent', peso(receipt.rentAmount)),
+                  ],
+                  if (receipt.utilityAmount > 0) ...[
+                    const Divider(height: 1),
+                    KeyValueRow('Utilities', peso(receipt.utilityAmount)),
+                  ],
+                  if (receipt.unallocatedAmount > 0) ...[
+                    const Divider(height: 1),
+                    KeyValueRow(
+                      'Previous balance',
+                      peso(receipt.unallocatedAmount),
+                    ),
+                  ],
+                  const Divider(height: 1),
                   KeyValueRow(
                     'Remaining balance',
                     peso(receipt.remainingBalance),

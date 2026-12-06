@@ -6,28 +6,44 @@ import '../models/room.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
-/// App bar styled like the blue wireframe headers.
 AppBar bhAppBar(
   BuildContext context,
   String title, {
   String? subtitle,
   bool showSignOut = false,
 }) {
+  final navigation = context.read<AppNavigation>();
+  final isRootRoute = ModalRoute.of(context)?.isFirst ?? false;
+  final showTabBack = isRootRoute && navigation.canReturnToHome;
+
   return AppBar(
-    backgroundColor: AppTheme.blue,
-    foregroundColor: Colors.white,
+    leading: showTabBack
+        ? IconButton(
+            tooltip: 'Back to main tab',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: navigation.returnToHomeTab,
+          )
+        : null,
     title: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.ink,
+          ),
         ),
         if (subtitle != null)
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 12, color: Color(0xFFD6E4F0)),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppTheme.muted,
+              fontWeight: FontWeight.normal,
+            ),
           ),
       ],
     ),
@@ -57,9 +73,6 @@ InputDecoration fieldDecoration(
     hintText: hint,
     errorText: errorText,
     suffixIcon: suffix,
-    filled: true,
-    fillColor: Colors.white,
-    border: const OutlineInputBorder(),
   );
 }
 
@@ -83,7 +96,7 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
-/// White card with a thin border, used for the summary and room cards.
+/// White card with a subtle border, used for summaries and room cards.
 class InfoCard extends StatelessWidget {
   const InfoCard({super.key, required this.child, this.onTap});
 
@@ -98,12 +111,12 @@ class InfoCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: AppTheme.border),
       ),
       child: InkWell(
         onTap: onTap,
-        child: Padding(padding: const EdgeInsets.all(14), child: child),
+        child: Padding(padding: const EdgeInsets.all(16), child: child),
       ),
     );
   }
@@ -182,17 +195,17 @@ class StatusChip extends StatelessWidget {
       color = AppTheme.overdue;
       text = 'Overdue';
     }
-    final onColor = status == RoomStatus.unpaid ? Colors.black87 : Colors.white;
+    final background = color.withAlpha(22);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color,
+        color: background,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label ?? text,
         style: TextStyle(
-          color: onColor,
+          color: color,
           fontSize: 12,
           fontWeight: FontWeight.bold,
         ),
