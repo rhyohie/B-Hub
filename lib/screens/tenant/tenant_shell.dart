@@ -5,6 +5,8 @@ import '../../controllers/app_navigation.dart';
 import '../../controllers/rooms_controller.dart';
 import '../../models/app_user.dart';
 import '../../services/room_repository.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/tab_transition_stack.dart';
 import 'notifications_screen.dart';
 import 'my_balance_screen.dart';
 
@@ -22,14 +24,18 @@ class TenantShell extends StatelessWidget {
       create: (ctx) =>
           RoomsController(RoomRepository().watchTenantRooms(user.email)),
       child: Scaffold(
-        body: IndexedStack(
+        body: TabTransitionStack(
           index: nav.tenantTab,
           children: [
             MyBalanceScreen(user: user),
             NotificationsScreen(email: user.email),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppTheme.border)),
+          ),
+          child: NavigationBar(
           selectedIndex: nav.tenantTab,
           onDestinationSelected: nav.setTenantTab,
           destinations: const [
@@ -44,6 +50,7 @@ class TenantShell extends StatelessWidget {
               label: 'Notifications',
             ),
           ],
+          ),
         ),
       ),
     );

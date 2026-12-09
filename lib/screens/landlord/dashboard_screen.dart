@@ -14,6 +14,9 @@ import 'payment_flow.dart';
 import 'room_form_screen.dart';
 
 /// Wireframe 2: Landlord Dashboard.
+///
+/// Reading order: how much is still to be collected, which rooms need
+/// attention, then the actions the landlord takes most often.
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.user, required this.repo});
 
@@ -32,9 +35,115 @@ class DashboardScreen extends StatelessWidget {
 
   String _dueLabel(Room room, DateTime now) {
     if (room.statusAt(now) == RoomStatus.overdue) return 'Overdue';
-    final days = dateOnly(room.dueDate).difference(dateOnly(now)).inDays;
+    final days = dateOnly(room.nextDueDate).difference(dateOnly(now)).inDays;
     if (days == 0) return 'Due today';
     return days == 1 ? 'Due in 1 day' : 'Due in $days days';
+  }
+
+  Widget _collectCard(
+    BuildContext context,
+    RoomsController c,
+    AppNavigation nav,
+    DateTime now,
+  ) {
+    final total = c.rooms.length;
+    final paid = c.paidCount(now);
+    final overdue = c.overdueAmount(now);
+    const soft = Color(0xFFD6E4F0);
+
+    return HeroCard(
+      onTap: () => nav.openRooms(RoomsFilter.unpaid),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Still to collect', style: TextStyle(color: soft)),
+          const SizedBox(height: 2),
+          Text(
+            peso(c.totalOutstanding),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : paid / total,
+              minHeight: 8,
+              backgroundColor: const Color(0x33FFFFFF),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  total == 0
+                      ? 'Add a room to start tracking payments.'
+                      : '$paid of $total rooms fully paid',
+                  style: const TextStyle(color: soft, fontSize: 12.5),
+                ),
+              ),
+              if (overdue > 0)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${peso(overdue)} overdue',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _roomRow(Room room, DateTime now) {
+    final overdue = room.statusAt(now) == RoomStatus.overdue;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          AvatarBadge(room.tenantName, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  room.tenantName,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  '${roomLabel(room.name)}  |  ${peso(room.balance)}',
+                  style: const TextStyle(color: AppTheme.muted, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          StatusChip(
+            overdue ? RoomStatus.overdue : RoomStatus.unpaid,
+            label: _dueLabel(room, now),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -43,8 +152,9 @@ class DashboardScreen extends StatelessWidget {
     final nav = context.read<AppNavigation>();
     final now = DateTime.now();
     final attention = c.needingAttention(now);
-    final total = c.rooms.length;
-    final paid = c.paidCount(now);
+    // When nothing is due soon, show what is coming next instead of an empty
+    // message, so the landlord still sees the next rooms to collect from.
+    final listed = attention.isNotEmpty ? attention : c.upcoming();
 
     Widget body;
     if (c.loading) {
@@ -58,14 +168,15 @@ class DashboardScreen extends StatelessWidget {
           children: [
             Text(
               'Hello, ${firstName(user.name)}',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 2),
-            Text(
-              '${shortDate(now)}  |  Here is your boarding house today.',
-              style: const TextStyle(color: AppTheme.muted),
-            ),
-            const SizedBox(height: 18),
+            if (c.rentError != null) ...[
+              const SizedBox(height: 8),
+              MessageView(c.rentError!, icon: Icons.error_outline),
+            ],
+            const SizedBox(height: 12),
+            _collectCard(context, c, nav, now),
+            const SizedBox(height: 12),
             // IntrinsicHeight gives the three tiles the same height. A stretched
             // Row inside a ListView needs it because the list has unbounded height.
             IntrinsicHeight(
@@ -74,55 +185,86 @@ class DashboardScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: StatTile(
-                      icon: Icons.meeting_room_rounded,
+                      icon: Icons.meeting_room_outlined,
                       value: '${c.occupiedCount}',
-                      label: 'Occupied rooms',
-                      onTap: () => nav.setLandlordTab(1),
+                      valueSuffix: 'Rooms',
+                      label: 'Occupied',
+                      onTap: nav.openRooms,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: StatTile(
-                      icon: Icons.check_circle_rounded,
-                      value: '$paid',
+                      icon: Icons.check_circle_outline,
+                      value: '${c.paidCount(now)}',
+                      valueSuffix: 'Rooms',
                       label: 'Paid',
                       color: AppTheme.paid,
                       background: AppTheme.paidLight,
+                      onTap: () => nav.openRooms(RoomsFilter.paid),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: StatTile(
-                      icon: Icons.hourglass_top_rounded,
+                      icon: Icons.hourglass_top_outlined,
                       value: '${c.unpaidCount(now)}',
+                      valueSuffix: 'Rooms',
                       label: 'Unpaid',
                       color: AppTheme.unpaid,
                       background: AppTheme.unpaidLight,
+                      onTap: () => nav.openRooms(RoomsFilter.unpaid),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            ProgressCard(
-              title: 'Collection status',
-              caption: total == 0
-                  ? 'Add a room to start tracking payments.'
-                  : '$paid of $total rooms are fully paid.',
-              value: total == 0 ? 0 : paid / total,
+            const SectionTitle('Quick actions'),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ActionTile(
+                      icon: Icons.payments_outlined,
+                      label: 'Record Payment',
+                      primary: true,
+                      onTap: () => startRecordPayment(context),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ActionTile(
+                      icon: Icons.add_home_outlined,
+                      label: 'Add Room',
+                      onTap: () => _openRoomForm(context),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ActionTile(
+                      icon: Icons.speed_outlined,
+                      label: 'Meter Readings',
+                      color: AppTheme.accent,
+                      background: AppTheme.accentLight,
+                      onTap: () => nav.setLandlordTab(2),
+                    ),
+                  ),
+                ],
+              ),
             ),
             SectionTitle(
-              'Due soon / overdue',
-              trailing: attention.isEmpty
-                  ? null
-                  : Text(
-                      '${attention.length} room${attention.length == 1 ? '' : 's'}',
-                      style: const TextStyle(color: AppTheme.muted),
-                    ),
+              attention.isNotEmpty ? 'Due soon / overdue' : 'Coming up',
+              trailing: listed.isNotEmpty
+                  ? TextButton(
+                      onPressed: () => nav.openRooms(RoomsFilter.unpaid),
+                      child: const Text('View unpaid'),
+                    )
+                  : null,
             ),
             InfoCard(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: attention.isEmpty
+              child: listed.isEmpty
                   ? const Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
                       child: Row(
@@ -136,7 +278,7 @@ class DashboardScreen extends StatelessWidget {
                           SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              'All caught up. No rooms are due soon or overdue.',
+                              'All caught up. Every room is fully paid.',
                               style: TextStyle(color: AppTheme.muted),
                             ),
                           ),
@@ -145,83 +287,12 @@ class DashboardScreen extends StatelessWidget {
                     )
                   : Column(
                       children: [
-                        for (var i = 0; i < attention.length; i++) ...[
+                        for (var i = 0; i < listed.length; i++) ...[
                           if (i > 0) const Divider(),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Row(
-                              children: [
-                                AvatarBadge(attention[i].tenantName, size: 40),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        attention[i].tenantName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${attention[i].name}  |  ${peso(attention[i].balance)}',
-                                        style: const TextStyle(
-                                          color: AppTheme.muted,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                StatusChip(
-                                  attention[i].statusAt(now) ==
-                                          RoomStatus.overdue
-                                      ? RoomStatus.overdue
-                                      : RoomStatus.unpaid,
-                                  label: _dueLabel(attention[i], now),
-                                ),
-                              ],
-                            ),
-                          ),
+                          _roomRow(listed[i], now),
                         ],
                       ],
                     ),
-            ),
-            const SectionTitle('Quick actions'),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: ActionTile(
-                      icon: Icons.add_home_rounded,
-                      label: 'Add Room',
-                      onTap: () => _openRoomForm(context),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ActionTile(
-                      icon: Icons.payments_rounded,
-                      label: 'Record Payment',
-                      color: AppTheme.paid,
-                      background: AppTheme.paidLight,
-                      onTap: () => startRecordPayment(context),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ActionTile(
-                      icon: Icons.speed_rounded,
-                      label: 'Meter Readings',
-                      color: AppTheme.accent,
-                      background: AppTheme.accentLight,
-                      onTap: () => nav.setLandlordTab(2),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         ),
@@ -231,8 +302,8 @@ class DashboardScreen extends StatelessWidget {
     return Scaffold(
       appBar: bhAppBar(
         context,
-        'Landlord Dashboard',
-        subtitle: 'Overview of rooms, balances, and actions',
+        'Dashboard',
+        subtitle: shortDate(now),
         showSignOut: true,
       ),
       body: body,

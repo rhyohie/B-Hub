@@ -14,7 +14,8 @@ Color statusColor(RoomStatus status) {
   return AppTheme.overdue;
 }
 
-/// App bar with the blue gradient header and rounded bottom corners.
+/// Navy gradient app bar with rounded bottom corners and a soft shadow, so it
+/// stays visibly separate from the blue cards that scroll up beneath it.
 AppBar bhAppBar(
   BuildContext context,
   String title, {
@@ -22,23 +23,38 @@ AppBar bhAppBar(
   bool showSignOut = false,
 }) {
   final navigation = context.read<AppNavigation>();
+  // select() makes the screen rebuild when the tab changes. With read() the
+  // tabs kept alive in the tab stack never noticed the change, so the back
+  // button was missing (for example on Log Meter Readings).
+  final canReturnToHome = context.select<AppNavigation, bool>(
+    (n) => n.canReturnToHome,
+  );
   final isRootRoute = ModalRoute.of(context)?.isFirst ?? false;
-  final showTabBack = isRootRoute && navigation.canReturnToHome;
+  final showTabBack = isRootRoute && canReturnToHome;
 
   return AppBar(
     toolbarHeight: 68,
+    // The home tab shows the app mark where the other tabs show a back arrow,
+    // so every tab title starts at the same place.
     leading: showTabBack
         ? IconButton(
             tooltip: 'Back to main tab',
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: const Icon(Icons.arrow_back),
             onPressed: navigation.returnToHomeTab,
           )
+        : isRootRoute
+        ? const Center(
+            child: Icon(Icons.home_work_outlined, color: Colors.white, size: 26),
+          )
         : null,
-    backgroundColor: Colors.transparent,
+    // A solid color underneath is needed for the elevation shadow; the
+    // gradient is painted over it by flexibleSpace.
+    backgroundColor: AppTheme.blueDark,
     surfaceTintColor: Colors.transparent,
     foregroundColor: Colors.white,
-    elevation: 0,
-    scrolledUnderElevation: 0,
+    elevation: 10,
+    scrolledUnderElevation: 10,
+    shadowColor: const Color(0x99102A43),
     clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),

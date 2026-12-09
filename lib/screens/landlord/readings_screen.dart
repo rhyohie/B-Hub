@@ -6,6 +6,7 @@ import '../../controllers/rooms_controller.dart';
 import '../../logic/utility_calculator.dart';
 import '../../models/room.dart';
 import '../../models/utility.dart';
+import '../../models/utility_type.dart';
 import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
@@ -26,20 +27,28 @@ class ReadingsScreen extends StatefulWidget {
 
 class _ReadingsScreenState extends State<ReadingsScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _bill = TextEditingController();
+  UtilityType _type = UtilityType.electricity;
 
-  // One text controller per room, created when the room first appears.
+  // One bill field per utility, and one reading field per room and utility,
+  // so switching between Electricity and Water keeps what was typed.
+  final Map<UtilityType, TextEditingController> _bills = {
+    for (final type in UtilityType.values) type: TextEditingController(),
+  };
   final Map<String, TextEditingController> _readings = {};
   String? _formError;
   String? _previousRoomKey;
   Future<Map<String, double>>? _previousReadingsFuture;
 
+  TextEditingController get _bill => _bills[_type]!;
+
   TextEditingController _controllerFor(String roomId) =>
-      _readings.putIfAbsent(roomId, TextEditingController.new);
+      _readings.putIfAbsent('${_type.name}:$roomId', TextEditingController.new);
 
   @override
   void dispose() {
-    _bill.dispose();
+    for (final controller in _bills.values) {
+      controller.dispose();
+    }
     for (final controller in _readings.values) {
       controller.dispose();
     }
@@ -54,7 +63,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
       rooms.map(
         (room) async => MapEntry(
           room.id,
-          await backend.previousMeterReading(room.id, room.ownerId),
+          await backend.previousMeterReading(room.id, room.ownerId, _type),
         ),
       ),
     );
@@ -65,9 +74,8 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
     List<Room> rooms,
     BackendRepository backend,
   ) {
-    final key = rooms
-        .map((room) => '${room.id}:${room.lastMeterReading}')
-        .join('|');
+    final key =
+        '${_type.name}|${rooms.map((room) => '${room.id}:${room.lastReadingFor(_type)}').join('|')}';
     if (_previousRoomKey != key) {
       _previousRoomKey = key;
       _previousReadingsFuture = _loadPreviousReadings(rooms, backend);
@@ -92,6 +100,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
         ),
     ];
     final result = splitUtilityBill(
+      type: _type,
       readings: readings,
       totalBill: parseAmount(_bill.text)!,
     );
@@ -110,14 +119,17 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
       ),
     );
     if (applied == true) {
-      _bill.clear();
-      for (final controller in _readings.values) {
-        controller.clear();
+      final type = result.type;
+      _bills[type]!.clear();
+      for (final entry in _readings.entries) {
+        if (entry.key.startsWith('${type.name}:')) entry.value.clear();
       }
       nav.setLandlordTab(0);
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Utility charges applied to the room balances.'),
+        SnackBar(
+          content: Text(
+            '${type.label} charges applied to the room balances.',
+          ),
         ),
       );
       if (mounted) {
@@ -196,8 +208,29 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _stepTitle(1, 'Total utility bill'),
+                    _stepTitle(1, 'Utility'),
+                    SegmentedButton<UtilityType>(
+                      segments: [
+                        for (final type in UtilityType.values)
+                          ButtonSegment<UtilityType>(
+                            value: type,
+                            icon: Icon(
+                              type == UtilityType.electricity
+                                  ? Icons.bolt_outlined
+                                  : Icons.water_drop_outlined,
+                            ),
+                            label: Text(type.label),
+                          ),
+                      ],
+                      selected: {_type},
+                      onSelectionChanged: (selection) => setState(() {
+                        _type = selection.first;
+                        _formError = null;
+                      }),
+                    ),
+                    _stepTitle(2, 'Total ${_type.label.toLowerCase()} bill'),
                     TextFormField(
+                      key: ValueKey('bill-${_type.name}'),
                       controller: _bill,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -207,7 +240,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                         fontWeight: FontWeight.w800,
                       ),
                       decoration: fieldDecoration(
-                        'Total utility bill (PHP)',
+                        'Total ${_type.label.toLowerCase()} bill (PHP)',
                         hint: '3000',
                         icon: Icons.receipt_long_outlined,
                       ),
@@ -219,7 +252,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                         return null;
                       },
                     ),
-                    _stepTitle(2, 'Meter readings'),
+                    _stepTitle(3, 'Meter readings (${_type.unit})'),
                     for (final room in occupied)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
@@ -263,7 +296,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
-                                      'Previous: ${reading(previousReadings[room.id] ?? 0)}',
+                                      'Previous: ${reading(previousReadings[room.id] ?? 0)} ${_type.unit}',
                                       style: const TextStyle(
                                         color: AppTheme.blue,
                                         fontSize: 12,
@@ -275,13 +308,14 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
                               ),
                               const SizedBox(height: 14),
                               TextFormField(
+                                key: ValueKey('${_type.name}-${room.id}'),
                                 controller: _controllerFor(room.id),
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                       decimal: true,
                                     ),
                                 decoration: fieldDecoration(
-                                  'New reading',
+                                  'New ${_type.label.toLowerCase()} reading',
                                   icon: Icons.speed_outlined,
                                 ),
                                 validator: (value) {
@@ -347,7 +381,7 @@ class _ReadingsScreenState extends State<ReadingsScreen> {
       appBar: bhAppBar(
         context,
         'Log Meter Readings',
-        subtitle: 'Enter readings and split the utility bill',
+        subtitle: 'Split the electricity or water bill by usage',
         showSignOut: true,
       ),
       body: body,

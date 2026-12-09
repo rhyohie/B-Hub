@@ -48,11 +48,17 @@ document, which is how relationships are made (Firestore has no joins).
 | monthlyRent | number | |
 | moveInDate | timestamp | |
 | dueDate | timestamp | next rent due date |
+| utilityDueDate | timestamp | optional; due date of the unpaid utility charges (7 days after the readings are applied). Rooms without it use dueDate |
+| nextRentChargeDate | timestamp | the date the next month of rent is added automatically; moves forward one month each time. Rooms without it start from their next monthly date |
+| rentScheduleVersion | number | rent schedule version used to migrate records that skipped elapsed rent dates |
+| lastElectricReading | number | latest electric meter reading (older rooms stored this as lastMeterReading) |
+| lastWaterReading | number | latest water meter reading |
+| electricCharges | number | electricity charged to date |
+| waterCharges | number | water charged to date |
 | balance | number | total still owed; sum of the three outstanding balances |
 | rentBalance | number | outstanding rent |
-| utilityBalance | number | outstanding utility charges |
-| unallocatedBalance | number | legacy amount owed that predates category tracking |
-| utilityCharges | number | cumulative allocated utility charges |
+| electricBalance | number | outstanding electricity charges |
+| waterBalance | number | outstanding water charges |
 | lastMeterReading | number | last applied meter value; starts at 0 |
 | createdAt | timestamp | |
 
@@ -64,8 +70,8 @@ document, which is how relationships are made (Firestore has no joins).
 | ownerId | string | FK to `users` |
 | amount | number | total payment; sum of its category amounts |
 | rentAmount | number | payment applied to rent |
-| utilityAmount | number | payment applied to utilities |
-| unallocatedAmount | number | payment applied to a legacy unallocated balance |
+| electricAmount | number | payment applied to electricity |
+| waterAmount | number | payment applied to water |
 | paymentDate | timestamp | not in the future |
 | createdAt | timestamp | |
 
@@ -79,7 +85,7 @@ document, which is how relationships are made (Firestore has no joins).
 | tenantEmail | string or null | tenant access scope |
 | tenantName, roomName | string | copied so the receipt never changes |
 | amountPaid, remainingBalance | number | |
-| rentAmount, utilityAmount, unallocatedAmount | number | payment allocation by category |
+| rentAmount, electricAmount, waterAmount | number | payment allocation by category |
 | paymentDate | timestamp | |
 
 ### meterReadings
@@ -125,7 +131,7 @@ erDiagram
 ```
 
 - One landlord (`users`) owns many `rooms`.
-- A room's total balance is the sum of rent, utility, and unallocated balances.
+- A room's total balance is the sum of rent, electricity, and water balances.
 - A tenant account is linked to one room by matching `users.email` with
   `rooms.tenantEmail`.
 - A room has many `payments`; each payment creates exactly one `receipts`
@@ -144,10 +150,10 @@ erDiagram
   utility totals, and last readings in one Firestore transaction. It rejects
   stale readings so the same usage cannot be charged twice.
 
-Existing room documents without category fields are read with their entire
-balance as unallocated. The first edit, utility charge, or payment writes the
-category fields while preserving that amount. Older receipts without payment
-allocation are displayed as unallocated history.
+Room balances and payments use only the rent, electricity, and water
+categories. This version does not migrate documents from the older
+uncategorized-balance schema; clear or migrate old demo data before using it
+with this version.
 
 Rent is initially charged when a room is created and adjusted when the monthly
 rent changes. Automatic recurring monthly rent charges are not scheduled by

@@ -1,4 +1,5 @@
 import 'room.dart';
+import 'utility_type.dart';
 
 /// Previous and new meter reading of one room.
 class RoomReading {
@@ -35,12 +36,14 @@ class UtilityShare {
 /// Result of splitting a utility bill (Wireframe 8).
 class UtilityResult {
   const UtilityResult({
+    required this.type,
     required this.totalBill,
     required this.totalUsage,
     required this.ratePerUnit,
     required this.shares,
   });
 
+  final UtilityType type;
   final double totalBill;
   final double totalUsage;
   final double ratePerUnit;

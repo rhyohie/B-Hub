@@ -31,7 +31,7 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Apply charges?'),
         content: Text(
-          'Each room share will be added to its balance. Total bill: ${peso(widget.result.totalBill)}.',
+          'Each room\'s ${widget.result.type.label.toLowerCase()} share will be added to its balance. Total bill: ${peso(widget.result.totalBill)}.',
         ),
         actions: [
           TextButton(
@@ -95,7 +95,7 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
                       ),
                     ),
                     Text(
-                      '${reading(s.previous)} to ${reading(s.current)}  |  ${reading(s.usage)} units',
+                      '${reading(s.previous)} to ${reading(s.current)}  |  ${reading(s.usage)} ${widget.result.type.unit}',
                       style: const TextStyle(
                         color: AppTheme.muted,
                         fontSize: 12.5,
@@ -134,7 +134,7 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
     return Scaffold(
       appBar: bhAppBar(
         context,
-        'Utility Charge Summary',
+        '${result.type.label} Charge Summary',
         subtitle: 'Review before charges are applied',
       ),
       body: ContentWidth(
@@ -145,8 +145,8 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Rate per unit',
+                  Text(
+                    'Rate per ${result.type.unit}',
                     style: TextStyle(color: Color(0xFFD6E4F0)),
                   ),
                   const SizedBox(height: 2),
@@ -160,7 +160,7 @@ class _UtilitySummaryScreenState extends State<UtilitySummaryScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '${peso(result.totalBill)} total bill  |  ${reading(result.totalUsage)} total units',
+                    '${peso(result.totalBill)} total bill  |  ${reading(result.totalUsage)} total ${result.type.unit}',
                     style: const TextStyle(color: Color(0xFFD6E4F0)),
                   ),
                 ],

@@ -57,7 +57,8 @@ indexes for the B-Hub Firebase project.
 
 - `users/{uid}`: name, email, role (landlord or tenant), createdAt
 - `rooms/{roomId}`: ownerId, name, tenantName, tenantEmail, monthlyRent,
-  moveInDate, dueDate, balance, utilityCharges, lastMeterReading, createdAt
+  moveInDate, dueDate, nextRentChargeDate, rentScheduleVersion, rentBalance,
+  electricBalance, waterBalance, createdAt
 - `payments/{paymentId}` and `receipts/{receiptId}`: payment history and
   immutable receipt details
 - `utilityBills/{billId}` and `meterReadings/{readingId}`: billing totals,

@@ -38,7 +38,8 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
   late final TextEditingController _rent;
   late final TextEditingController _tenant;
   late final TextEditingController _email;
-  late final TextEditingController _initialReading;
+  late final TextEditingController _initialElectric;
+  late final TextEditingController _initialWater;
   DateTime? _moveIn;
   String? _dateError;
   String? _saveError;
@@ -56,8 +57,11 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     );
     _tenant = TextEditingController(text: r?.tenantName ?? '');
     _email = TextEditingController(text: r?.tenantEmail ?? '');
-    _initialReading = TextEditingController(
-      text: r == null ? '' : r.lastMeterReading.toStringAsFixed(2),
+    _initialElectric = TextEditingController(
+      text: r == null ? '' : r.lastElectricReading.toStringAsFixed(2),
+    );
+    _initialWater = TextEditingController(
+      text: r == null ? '' : r.lastWaterReading.toStringAsFixed(2),
     );
     _moveIn = r?.moveInDate;
   }
@@ -68,7 +72,8 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
     _rent.dispose();
     _tenant.dispose();
     _email.dispose();
-    _initialReading.dispose();
+    _initialElectric.dispose();
+    _initialWater.dispose();
     super.dispose();
   }
 
@@ -86,6 +91,19 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
         _dateError = null;
       });
     }
+  }
+
+  double _startingReading(TextEditingController controller) =>
+      double.tryParse(controller.text.replaceAll(',', '').trim()) ?? 0;
+
+  String? _validateReading(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final reading = double.tryParse(text.replaceAll(',', ''));
+    if (reading == null || !reading.isFinite || reading < 0) {
+      return 'Enter a meter reading of zero or more.';
+    }
+    return null;
   }
 
   double? _parseRent(String? text) =>
@@ -123,12 +141,16 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
       dueDate: dueDate,
       balance: existing?.balance ?? rent,
       rentBalance: existing?.rentBalance ?? rent,
-      utilityBalance: existing?.utilityBalance ?? 0,
-      unallocatedBalance: existing?.unallocatedBalance ?? 0,
-      lastMeterReading:
-          existing?.lastMeterReading ??
-          (double.tryParse(_initialReading.text.replaceAll(',', '').trim()) ??
-              0),
+      electricBalance: existing?.electricBalance ?? 0,
+      waterBalance: existing?.waterBalance ?? 0,
+      lastElectricReading:
+          existing?.lastElectricReading ?? _startingReading(_initialElectric),
+      lastWaterReading:
+          existing?.lastWaterReading ?? _startingReading(_initialWater),
+      electricCharges: existing?.electricCharges ?? 0,
+      waterCharges: existing?.waterCharges ?? 0,
+      nextRentChargeDate:
+          existing?.nextRentChargeDate ?? Room.firstDueDate(moveIn),
     );
 
     setState(() {
@@ -141,9 +163,21 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
       } else {
         await widget.repo.updateRoom(room);
       }
+      String? reloadErrorMessage;
+      try {
+        await widget.controller.reload();
+      } catch (error) {
+        reloadErrorMessage =
+            'Room saved, but the latest data could not be reloaded. '
+            '${backendErrorMessage(error, fallback: 'Check your connection and reopen the room.')}';
+      }
       navigator.pop();
       messenger.showSnackBar(
-        SnackBar(content: Text(_editing ? 'Room updated.' : 'Room saved.')),
+        SnackBar(
+          content: Text(
+            reloadErrorMessage ?? (_editing ? 'Room updated.' : 'Room saved.'),
+          ),
+        ),
       );
     } catch (error) {
       if (mounted) {
@@ -221,28 +255,29 @@ class _RoomFormScreenState extends State<RoomFormScreen> {
                         if (!_editing) ...[
                           const SizedBox(height: 14),
                           TextFormField(
-                            controller: _initialReading,
+                            controller: _initialElectric,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
                             decoration: fieldDecoration(
-                              'Starting meter reading (optional)',
+                              'Starting electric meter reading (optional)',
                               hint: 'Leave blank for a new meter',
-                              icon: Icons.speed_outlined,
+                              icon: Icons.bolt_outlined,
                             ),
-                            validator: (value) {
-                              final text = value?.trim() ?? '';
-                              if (text.isEmpty) return null;
-                              final reading = double.tryParse(
-                                text.replaceAll(',', ''),
-                              );
-                              if (reading == null ||
-                                  !reading.isFinite ||
-                                  reading < 0) {
-                                return 'Enter a meter reading of zero or more.';
-                              }
-                              return null;
-                            },
+                            validator: _validateReading,
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _initialWater,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: fieldDecoration(
+                              'Starting water meter reading (optional)',
+                              hint: 'Leave blank for a new meter',
+                              icon: Icons.water_drop_outlined,
+                            ),
+                            validator: _validateReading,
                           ),
                         ],
                       ],

@@ -7,6 +7,7 @@ import '../../models/receipt.dart';
 import '../../services/backend_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
+import '../../widgets/balance_details_sheet.dart';
 import '../../widgets/common.dart';
 import '../../widgets/ui_kit.dart';
 import '../shared/receipt_screen.dart';
@@ -19,7 +20,12 @@ class MyBalanceScreen extends StatelessWidget {
 
   final AppUser user;
 
-  Widget _breakdownRow(IconData icon, String label, String value) {
+  Widget _breakdownRow(
+    IconData icon,
+    String label,
+    String value, {
+    Widget? note,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -27,11 +33,42 @@ class MyBalanceScreen extends StatelessWidget {
           IconCircle(icon, size: 36),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(label, style: const TextStyle(color: AppTheme.muted)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(color: AppTheme.muted)),
+                if (note != null) ...[const SizedBox(height: 2), note],
+              ],
+            ),
           ),
           Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
+    );
+  }
+
+  /// Small status line under a row: a due date, or Paid. It has an icon and
+  /// words, so it does not depend on color.
+  Widget _dueNote({required bool unpaid, required DateTime due, String? paid}) {
+    final text = unpaid ? 'Due ${shortDate(due)}' : paid;
+    if (text == null) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          unpaid ? Icons.event_outlined : Icons.check_circle_outline,
+          size: 14,
+          color: unpaid ? AppTheme.muted : AppTheme.paid,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: unpaid ? AppTheme.muted : AppTheme.paid,
+          ),
+        ),
+      ],
     );
   }
 
@@ -63,6 +100,7 @@ class MyBalanceScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
           children: [
             HeroCard(
+              onTap: () => showBalanceDetails(context, room),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -79,7 +117,7 @@ class MyBalanceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   const Text(
-                    'Current balance',
+                    'Current balance (total to pay)',
                     style: TextStyle(color: Color(0xFFD6E4F0)),
                   ),
                   const SizedBox(height: 2),
@@ -92,33 +130,50 @@ class MyBalanceScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0x26FFFFFF),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.event_outlined,
-                          size: 18,
-                          color: Colors.white,
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Due ${shortDate(room.dueDate)}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
+                        decoration: BoxDecoration(
+                          color: const Color(0x26FFFFFF),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSmall,
                           ),
                         ),
-                      ],
-                    ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.event_outlined,
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              room.balance > 0
+                                  ? 'Next due ${shortDate(room.nextDueDate)}'
+                                  : 'Nothing due',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      const Text(
+                        'Details',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right, color: Colors.white),
+                    ],
                   ),
                 ],
               ),
@@ -142,40 +197,53 @@ class MyBalanceScreen extends StatelessWidget {
                             Icons.home_outlined,
                             'Monthly rent',
                             peso(room.monthlyRent),
-                          ),
-                          const Divider(),
-                          _breakdownRow(
-                            Icons.home_work_outlined,
-                            'Rent outstanding',
-                            peso(room.rentBalance),
-                          ),
-                          const Divider(),
-                          _breakdownRow(
-                            Icons.bolt_outlined,
-                            'Utilities outstanding',
-                            peso(room.utilityBalance),
-                          ),
-                          if (room.unallocatedBalance > 0) ...[
-                            const Divider(),
-                            _breakdownRow(
-                              Icons.account_balance_wallet_outlined,
-                              'Previous unallocated balance',
-                              peso(room.unallocatedBalance),
+                            note: _dueNote(
+                              unpaid: room.rentBalance > 0,
+                              due: room.dueDate,
+                              paid: 'Paid',
                             ),
-                          ],
-                          const Divider(),
-                          _breakdownRow(
-                            Icons.bolt_outlined,
-                            'Utilities charged (to date)',
-                            peso(room.utilityCharges),
                           ),
                           const Divider(),
+                          if (room.electricCharges > 0 ||
+                              room.electricBalance > 0) ...[
+                            _breakdownRow(
+                              Icons.bolt_outlined,
+                              'Electricity charged (to date)',
+                              peso(room.electricCharges),
+                              note: _dueNote(
+                                unpaid: room.electricBalance > 0,
+                                due: room.utilityDue,
+                                paid: 'Paid',
+                              ),
+                            ),
+                            const Divider(),
+                          ],
+                          if (room.waterCharges > 0 ||
+                              room.waterBalance > 0) ...[
+                            _breakdownRow(
+                              Icons.water_drop_outlined,
+                              'Water charged (to date)',
+                              peso(room.waterCharges),
+                              note: _dueNote(
+                                unpaid: room.waterBalance > 0,
+                                due: room.utilityDue,
+                                paid: 'Paid',
+                              ),
+                            ),
+                            const Divider(),
+                          ],
                           _breakdownRow(
                             Icons.payments_outlined,
                             'Payments made',
                             receiptSnapshot.hasError
                                 ? 'Unavailable'
                                 : peso(paymentsMade),
+                          ),
+                          const Divider(),
+                          _breakdownRow(
+                            Icons.calendar_month_outlined,
+                            'Move-in date',
+                            shortDate(room.moveInDate),
                           ),
                         ],
                       ),

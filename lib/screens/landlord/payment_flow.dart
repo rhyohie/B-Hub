@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/rooms_controller.dart';
 import '../../models/room.dart';
+import '../../utils/transitions.dart';
 import '../../widgets/room_picker.dart';
 import 'record_payment_screen.dart';
 
@@ -13,6 +14,8 @@ Future<void> startRecordPayment(BuildContext context, {Room? room}) async {
   final messenger = ScaffoldMessenger.of(context);
 
   var target = room;
+  // A room chosen from the bottom sheet opens the next screen by sliding up.
+  final fromSheet = target == null;
   if (target == null) {
     final candidates = context
         .read<RoomsController>()
@@ -30,7 +33,10 @@ Future<void> startRecordPayment(BuildContext context, {Room? room}) async {
 
   final selected = target;
   if (selected == null) return;
+  Widget build(BuildContext _) => RecordPaymentScreen(room: selected);
   navigator.push(
-    MaterialPageRoute<void>(builder: (_) => RecordPaymentScreen(room: selected)),
+    fromSheet
+        ? slideUpRoute<void>(build)
+        : MaterialPageRoute<void>(builder: build),
   );
 }

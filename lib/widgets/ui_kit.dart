@@ -85,6 +85,7 @@ class StatTile extends StatelessWidget {
     required this.icon,
     required this.value,
     required this.label,
+    this.valueSuffix,
     this.color = AppTheme.blue,
     this.background = AppTheme.blueLight,
     this.onTap,
@@ -93,6 +94,7 @@ class StatTile extends StatelessWidget {
   final IconData icon;
   final String value;
   final String label;
+  final String? valueSuffix;
   final Color color;
   final Color background;
   final VoidCallback? onTap;
@@ -101,20 +103,56 @@ class StatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InfoCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconCircle(icon, color: color, background: background, size: 38),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+          Row(
+            children: [
+              IconCircle(icon, color: color, background: background, size: 32),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.muted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(color: AppTheme.muted, fontSize: 12.5),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (valueSuffix != null) ...[
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    valueSuffix!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.muted,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -131,6 +169,7 @@ class ActionTile extends StatelessWidget {
     required this.onTap,
     this.color = AppTheme.blue,
     this.background = AppTheme.blueLight,
+    this.primary = false,
   });
 
   final IconData icon;
@@ -139,8 +178,51 @@ class ActionTile extends StatelessWidget {
   final Color color;
   final Color background;
 
+  /// The one main action of a screen: a filled navy tile with white content.
+  final bool primary;
+
   @override
   Widget build(BuildContext context) {
+    if (primary) {
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+          boxShadow: AppTheme.softShadow,
+        ),
+        child: Material(
+          color: AppTheme.blue,
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconCircle(
+                    icon,
+                    color: Colors.white,
+                    background: const Color(0x26FFFFFF),
+                    size: 46,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return InfoCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
@@ -223,18 +305,21 @@ class ProgressCard extends StatelessWidget {
 
 /// Large gradient card used for the main balance and the room header.
 class HeroCard extends StatelessWidget {
-  const HeroCard({super.key, required this.child});
+  const HeroCard({super.key, required this.child, this.onTap});
 
   final Widget child;
 
+  /// When set, the whole card is tappable.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final radius = BorderRadius.circular(20);
+    final card = Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: AppTheme.headerGradient,
-        borderRadius: BorderRadius.circular(20),
+        gradient: AppTheme.heroGradient,
+        borderRadius: radius,
         boxShadow: const [
           BoxShadow(
             color: Color(0x331F4E78),
@@ -243,8 +328,20 @@ class HeroCard extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(20), child: child),
+        ),
+      ),
     );
+    // A tappable card is announced as one button by screen readers.
+    return onTap == null
+        ? card
+        : MergeSemantics(child: Semantics(button: true, child: card));
   }
 }
 
@@ -313,17 +410,20 @@ class BillingHelpCard extends StatelessWidget {
             _point(
               Icons.home_outlined,
               'Rent',
-              'The balance starts with one month of rent when the room is added. '
-                  'The first due date is one month after the move-in date.',
+              'The balance starts with one month of rent when the room is added, '
+                  'due one month after the move-in date. After that, a new month '
+                  'of rent is added automatically on each monthly date.',
             ),
             _point(
               Icons.bolt_outlined,
-              'Utilities',
+              'Electricity and water',
               forTenant
                   ? 'After the landlord enters the meter readings, your share of the '
-                        'utility bill is added to the balance. It is based on your own usage.'
-                  : 'When you apply meter readings, each room share (its usage times '
-                        'the rate per unit) is added to the balance.',
+                        'electricity or water bill is added to the balance. It is based '
+                        'on your own usage.'
+                  : 'Electricity and water are split separately. When you apply '
+                        'meter readings, each room share (its usage times the rate '
+                        'per unit) is added to the balance.',
             ),
             _point(
               Icons.payments_outlined,
@@ -334,8 +434,10 @@ class BillingHelpCard extends StatelessWidget {
             _point(
               Icons.event_outlined,
               'Due date',
-              'A room is Unpaid until its due date and Overdue after it. '
-                  'Applying utility charges moves the due date to 7 days later when it is earlier.',
+              'Rent is added automatically every month on the move-in date. '
+                  'Electricity and water charges are due 7 days after the '
+                  'readings are applied. A room is Unpaid until its earliest '
+                  'due date and Overdue after it.',
             ),
           ],
         ),

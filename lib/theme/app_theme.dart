@@ -21,7 +21,8 @@ class AppTheme {
   // Status colors, each with a light tint for backgrounds.
   static const Color paid = Color(0xFF2E7D32);
   static const Color paidLight = Color(0xFFE6F4EA);
-  static const Color unpaid = Color(0xFFB77900);
+  // Darker amber: the old value was 3.3:1 on the chip background; this is 4.8:1.
+  static const Color unpaid = Color(0xFF946000);
   static const Color unpaidLight = Color(0xFFFFF3D6);
   static const Color overdue = Color(0xFFC62828);
   static const Color overdueLight = Color(0xFFFDE8E8);
@@ -36,6 +37,14 @@ class AppTheme {
 
   static const LinearGradient headerGradient = LinearGradient(
     colors: [blue, blueDark],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Slightly lighter than the header so the balance card stays distinct from
+  /// the navy header above it.
+  static const LinearGradient heroGradient = LinearGradient(
+    colors: [Color(0xFF2C6396), blue],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

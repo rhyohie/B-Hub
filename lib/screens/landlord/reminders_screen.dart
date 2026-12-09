@@ -87,7 +87,7 @@ class RemindersScreen extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    'Due ${shortDate(room.dueDate)}',
+                    'Due ${shortDate(room.nextDueDate)}',
                     style: const TextStyle(
                       color: AppTheme.muted,
                       fontSize: 12.5,

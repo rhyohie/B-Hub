@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../controllers/rooms_controller.dart';
 import '../../models/app_user.dart';
 import '../../models/receipt.dart';
+import '../../models/room.dart';
 import '../../services/backend_repository.dart';
 import '../../services/room_repository.dart';
 import '../../theme/app_theme.dart';
@@ -29,6 +30,56 @@ class RoomDetailScreen extends StatelessWidget {
   final AppUser user;
   final RoomRepository repo;
   final RoomsController controller;
+
+  /// Deleting a room removes the tenant from it and stops the monthly rent.
+  Future<void> _confirmDeleteRoom(BuildContext context, Room room) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete ${room.name}?'),
+        content: Text(
+          room.balance > 0
+              ? '${room.tenantName} still has an unpaid balance of '
+                    '${peso(room.balance)}. Deleting the room removes the '
+                    'tenant and stops monthly rent. This cannot be undone.'
+              : 'Deleting the room removes the tenant and stops monthly rent. '
+                    'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.overdue),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await repo.deleteRoom(room.id);
+      navigator.pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text('${room.name} was deleted.')),
+      );
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            backendErrorMessage(
+              error,
+              fallback: 'Could not delete the room. Check your connection and try again.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +107,13 @@ class RoomDetailScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
                     children: [
+                      if (controller.rentError != null) ...[
+                        MessageView(
+                          controller.rentError!,
+                          icon: Icons.error_outline,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       HeroCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,7 +163,7 @@ class RoomDetailScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Due ${shortDate(room.dueDate)}',
+                              'Due ${shortDate(room.nextDueDate)}',
                               style: const TextStyle(color: Color(0xFFD6E4F0)),
                             ),
                           ],
@@ -178,26 +236,26 @@ class RoomDetailScreen extends StatelessWidget {
                           children: [
                             KeyValueRow('Monthly rent', peso(room.monthlyRent)),
                             const Divider(),
+                            KeyValueRow('Rent unpaid', peso(room.rentBalance)),
+                            const Divider(),
                             KeyValueRow(
-                              'Rent outstanding',
-                              peso(room.rentBalance),
+                              'Electricity unpaid',
+                              peso(room.electricBalance),
                             ),
                             const Divider(),
                             KeyValueRow(
-                              'Utilities outstanding',
-                              peso(room.utilityBalance),
+                              'Water unpaid',
+                              peso(room.waterBalance),
                             ),
-                            if (room.unallocatedBalance > 0) ...[
-                              const Divider(),
-                              KeyValueRow(
-                                'Previous unallocated balance',
-                                peso(room.unallocatedBalance),
-                              ),
-                            ],
                             const Divider(),
                             KeyValueRow(
-                              'Utility charges so far',
-                              peso(room.utilityCharges),
+                              'Electricity charged so far',
+                              peso(room.electricCharges),
+                            ),
+                            const Divider(),
+                            KeyValueRow(
+                              'Water charged so far',
+                              peso(room.waterCharges),
                             ),
                             const Divider(),
                             KeyValueRow(
@@ -206,26 +264,50 @@ class RoomDetailScreen extends StatelessWidget {
                             ),
                             const Divider(),
                             KeyValueRow(
-                              'Next due date',
+                              'Rent due date',
                               shortDate(room.dueDate),
                             ),
+                            if (room.utilityBalance > 0) ...[
+                              const Divider(),
+                              KeyValueRow(
+                                'Electricity and water due date',
+                                shortDate(room.utilityDue),
+                              ),
+                            ],
                             const SizedBox(height: 4),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => RoomFormScreen(
-                                      user: user,
-                                      repo: repo,
-                                      controller: controller,
-                                      room: room,
+                            Row(
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      _confirmDeleteRoom(context, room),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppTheme.overdue,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Delete room'),
+                                ),
+                                const Spacer(),
+                                TextButton.icon(
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => RoomFormScreen(
+                                        user: user,
+                                        repo: repo,
+                                        controller: controller,
+                                        room: room,
+                                      ),
                                     ),
                                   ),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Edit Room'),
                                 ),
-                                icon: const Icon(Icons.edit_outlined, size: 18),
-                                label: const Text('Edit Room'),
-                              ),
+                              ],
                             ),
                           ],
                         ),

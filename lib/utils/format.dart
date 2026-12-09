@@ -24,3 +24,10 @@ String firstName(String fullName) {
   final parts = fullName.trim().split(RegExp(r'\s+'));
   return parts.first.isEmpty ? 'there' : parts.first;
 }
+
+/// "1" becomes "Room 1" so a bare number is not confusing on a card. Names that
+/// already say what they are (for example "Room 105" or "Annex") are unchanged.
+String roomLabel(String name) {
+  final trimmed = name.trim();
+  return RegExp(r'^\d+[A-Za-z]?$').hasMatch(trimmed) ? 'Room $trimmed' : trimmed;
+}

@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../logic/rent_calculator.dart';
 import '../models/receipt.dart';
 import '../models/reminder_log.dart';
 import '../models/room.dart';
 import '../models/room_balance.dart';
 import '../models/utility.dart';
+import '../models/utility_type.dart';
 
 String backendErrorMessage(Object error, {required String fallback}) {
   if (error is! FirebaseException) return fallback;
@@ -126,8 +128,8 @@ class BackendRepository {
         amountPaid: amount,
         remainingBalance: remainingBalances.total,
         rentAmount: allocation.rent,
-        utilityAmount: allocation.utilities,
-        unallocatedAmount: allocation.unallocated,
+        electricAmount: allocation.electric,
+        waterAmount: allocation.water,
       );
     });
   }
@@ -157,9 +159,19 @@ class BackendRepository {
     });
   }
 
-  Future<double> previousMeterReading(String roomId, String ownerId) async {
-    final roomSnapshot = await _rooms.doc(roomId).get();
-    final current = roomSnapshot.data()?['lastMeterReading'];
+  Future<double> previousMeterReading(
+    String roomId,
+    String ownerId,
+    UtilityType type,
+  ) async {
+    final roomData = (await _rooms.doc(roomId).get()).data();
+    if (type == UtilityType.water) {
+      final water = roomData?['lastWaterReading'];
+      return water is num ? water.toDouble() : 0;
+    }
+    // Older rooms kept a single reading, which was the electric meter.
+    final current =
+        roomData?['lastElectricReading'] ?? roomData?['lastMeterReading'];
     if (current is num) return current.toDouble();
     final snapshot = await _meterReadings
         .where('roomId', isEqualTo: roomId)
@@ -230,8 +242,11 @@ class BackendRepository {
         final share = result.shares[i];
         final snapshot = roomSnapshots[i];
         final data = snapshot.data();
-        final lastReading = ((data?['lastMeterReading'] ?? 0) as num)
-            .toDouble();
+        final lastReading = result.type == UtilityType.water
+            ? ((data?['lastWaterReading'] ?? 0) as num).toDouble()
+            : ((data?['lastElectricReading'] ?? data?['lastMeterReading'] ?? 0)
+                      as num)
+                  .toDouble();
         if (!snapshot.exists ||
             data == null ||
             data['ownerId'] != share.room.ownerId ||
@@ -244,6 +259,7 @@ class BackendRepository {
 
       transaction.set(billRef, {
         'ownerId': result.shares.first.room.ownerId,
+        'utility': result.type.name,
         'totalBill': result.totalBill,
         'totalUsage': result.totalUsage,
         'ratePerUnit': result.ratePerUnit,
@@ -261,22 +277,26 @@ class BackendRepository {
       for (var i = 0; i < result.shares.length; i++) {
         final share = result.shares[i];
         final data = roomSnapshots[i].data()!;
-        final dueTimestamp = data['dueDate'];
-        final currentDue = dueTimestamp is Timestamp
-            ? dueTimestamp.toDate()
-            : share.room.dueDate;
+        final before = RoomBalance.fromData(data);
+        final isWater = result.type == UtilityType.water;
         final roomUpdate = <String, dynamic>{
-          ...RoomBalance.fromData(data).addUtilities(share.share).toFirestore(),
-          'utilityCharges': FieldValue.increment(share.share),
-          'lastMeterReading': share.current,
+          ...before.addUtility(result.type, share.share).toFirestore(),
+          isWater ? 'waterCharges' : 'electricCharges': FieldValue.increment(
+            share.share,
+          ),
+          isWater ? 'lastWaterReading' : 'lastElectricReading': share.current,
         };
-        if (dateOnly(currentDue).isBefore(newDueDate)) {
-          roomUpdate['dueDate'] = Timestamp.fromDate(newDueDate);
+        // Electricity and water share one utility due date and the rent due
+        // date is left alone. When older utility charges are still unpaid,
+        // their earlier due date is kept so a new bill cannot hide a late one.
+        if (before.utilities <= 0) {
+          roomUpdate['utilityDueDate'] = Timestamp.fromDate(newDueDate);
         }
         transaction.update(roomRefs[i], roomUpdate);
         transaction.set(readingRefs[i], {
           'roomId': share.room.id,
           'ownerId': share.room.ownerId,
+          'utility': result.type.name,
           'billId': billRef.id,
           'previousReading': share.previous,
           'currentReading': share.current,
@@ -285,6 +305,91 @@ class BackendRepository {
           'readingDate': Timestamp.fromDate(readingDate),
         });
       }
+    });
+  }
+
+  /// Adds one month of rent for every monthly date that has arrived since the
+  /// last charge. Rent keeps being charged until the landlord deletes the room.
+  ///
+  /// A room saved before monthly rent existed has no schedule yet; it gets one
+  /// starting at its next monthly date and is never charged for past months.
+  Future<void> applyMonthlyRent(String roomId, String ownerId) async {
+    final roomRef = _rooms.doc(roomId);
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(roomRef);
+      final data = snapshot.data();
+      if (!snapshot.exists || data == null || data['ownerId'] != ownerId) {
+        return;
+      }
+      if ('${data['tenantName'] ?? ''}'.trim().isEmpty) return;
+      final rent = ((data['monthlyRent'] ?? 0) as num).toDouble();
+      final moveInStamp = data['moveInDate'];
+      final dueStamp = data['dueDate'];
+      if (rent <= 0 || moveInStamp is! Timestamp || dueStamp is! Timestamp) {
+        return;
+      }
+      final moveIn = dateOnly(moveInStamp.toDate());
+      final today = dateOnly(DateTime.now());
+      final balances = RoomBalance.fromData(data);
+      final dueDate = dateOnly(dueStamp.toDate());
+      final isLegacySchedule =
+          data['rentScheduleVersion'] != Room.currentRentScheduleVersion;
+
+      final stored = data['nextRentChargeDate'];
+      if (stored is! Timestamp) {
+        transaction.update(roomRef, {
+          'nextRentChargeDate': Timestamp.fromDate(
+            Room.nextAnniversary(moveIn, today),
+          ),
+          'rentScheduleVersion': Room.currentRentScheduleVersion,
+        });
+        return;
+      }
+
+      if (isLegacySchedule) {
+        final payments = await _payments
+            .where('roomId', isEqualTo: roomId)
+            .where('ownerId', isEqualTo: ownerId)
+            .get();
+        final rentPaid = payments.docs.fold<double>(0, (total, payment) {
+          final amount = payment.data()['rentAmount'];
+          return total + (amount is num ? amount.toDouble() : 0);
+        });
+        final schedule = reconcileRentSchedule(
+          balances: balances,
+          monthlyRent: rent,
+          rentPaid: rentPaid,
+          moveInDate: moveIn,
+          throughDate: today,
+        );
+        transaction.update(roomRef, {
+          ...schedule.balances.toFirestore(),
+          'dueDate': Timestamp.fromDate(schedule.dueDate),
+          'nextRentChargeDate': Timestamp.fromDate(
+            schedule.nextRentChargeDate,
+          ),
+          'rentScheduleVersion': Room.currentRentScheduleVersion,
+        });
+        return;
+      }
+
+      final next = dateOnly(stored.toDate());
+      if (next.isAfter(today)) return;
+
+      final accrual = accrueRent(
+        balances: balances,
+        monthlyRent: rent,
+        moveInDate: moveIn,
+        dueDate: dueDate,
+        nextRentChargeDate: next,
+        throughDate: today,
+      );
+      transaction.update(roomRef, {
+        ...accrual.balances.toFirestore(),
+        'dueDate': Timestamp.fromDate(accrual.dueDate),
+        'nextRentChargeDate': Timestamp.fromDate(accrual.nextRentChargeDate),
+        'rentScheduleVersion': Room.currentRentScheduleVersion,
+      });
     });
   }
 
@@ -310,10 +415,20 @@ class BackendRepository {
         );
       }
       final now = DateTime.now();
-      final dueTimestamp = data['dueDate'];
-      final dueDate = dueTimestamp is Timestamp
-          ? dueTimestamp.toDate()
+      final balances = RoomBalance.fromData(data);
+      final rentTimestamp = data['dueDate'];
+      final rentDue = rentTimestamp is Timestamp
+          ? rentTimestamp.toDate()
           : room.dueDate;
+      final utilityTimestamp = data['utilityDueDate'];
+      final utilityDue = utilityTimestamp is Timestamp
+          ? utilityTimestamp.toDate()
+          : rentDue;
+      final dueDates = <DateTime>[
+        if (balances.rent > 0) rentDue,
+        if (balances.utilities > 0) utilityDue,
+      ]..sort();
+      final dueDate = dueDates.isEmpty ? rentDue : dueDates.first;
       final roomName = data['name'] as String;
       final tenantName = data['tenantName'] as String;
       transaction.set(ref, {

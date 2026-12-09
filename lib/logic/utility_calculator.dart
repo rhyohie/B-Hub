@@ -1,4 +1,5 @@
 import '../models/utility.dart';
+import '../models/utility_type.dart';
 
 /// Splits a utility bill between rooms in proportion to their usage.
 ///
@@ -10,6 +11,7 @@ import '../models/utility.dart';
 ///
 /// Returns null when the bill or the total usage is not above zero.
 UtilityResult? splitUtilityBill({
+  UtilityType type = UtilityType.electricity,
   required List<RoomReading> readings,
   required double totalBill,
 }) {
@@ -46,6 +48,7 @@ UtilityResult? splitUtilityBill({
   }
 
   return UtilityResult(
+    type: type,
     totalBill: totalBill,
     totalUsage: totalUsage,
     ratePerUnit: rate,

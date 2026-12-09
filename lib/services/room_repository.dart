@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../logic/rent_calculator.dart';
 import '../models/room.dart';
 import '../models/room_balance.dart';
 
@@ -12,6 +13,8 @@ class RoomRepository {
 
   CollectionReference<Map<String, dynamic>> get _rooms =>
       _db.collection('rooms');
+  CollectionReference<Map<String, dynamic>> get _payments =>
+      _db.collection('payments');
 
   /// Rooms owned by a landlord.
   Stream<List<Room>> watchOwnerRooms(String ownerId) =>
@@ -43,9 +46,59 @@ class RoomRepository {
       }
 
       final previousRent = ((data['monthlyRent'] ?? 0) as num).toDouble();
-      final balances = RoomBalance.fromData(data)
-          .adjustRent(room.monthlyRent - previousRent);
-      transaction.update(roomRef, room.toEditMap(balances: balances));
+      final originalBalances = RoomBalance.fromData(data);
+      var balances = originalBalances.adjustRent(
+        room.monthlyRent - previousRent,
+      );
+      final storedMoveIn = data['moveInDate'];
+      final moveInChanged =
+          storedMoveIn is! Timestamp ||
+          dateOnly(storedMoveIn.toDate()) != dateOnly(room.moveInDate);
+      final rentChanged = room.monthlyRent != previousRent;
+      var dueDate = room.dueDate;
+      DateTime? nextRentChargeDate;
+      var updateRentScheduleVersion = false;
+      if (storedMoveIn is Timestamp &&
+          (moveInChanged || rentChanged) &&
+          room.monthlyRent > 0) {
+        final payments = await _payments
+            .where('roomId', isEqualTo: room.id)
+            .where('ownerId', isEqualTo: room.ownerId)
+            .get();
+        final rentPaid = payments.docs.fold<double>(0, (total, payment) {
+          final amount = payment.data()['rentAmount'];
+          return total + (amount is num ? amount.toDouble() : 0);
+        });
+        final schedule = reconcileRentSchedule(
+          balances: originalBalances,
+          monthlyRent: room.monthlyRent,
+          rentPaid: rentPaid,
+          moveInDate: room.moveInDate,
+          throughDate: DateTime.now(),
+        );
+        balances = schedule.balances;
+        dueDate = schedule.dueDate;
+        nextRentChargeDate = schedule.nextRentChargeDate;
+        updateRentScheduleVersion = true;
+      } else if (moveInChanged) {
+        nextRentChargeDate = Room.nextAnniversary(
+          room.moveInDate,
+          DateTime.now(),
+        );
+        updateRentScheduleVersion = true;
+      }
+      final update = room.toEditMap(
+        balances: balances,
+        dueDate: dueDate,
+        nextRentChargeDate: nextRentChargeDate,
+      );
+      if (updateRentScheduleVersion) {
+        update['rentScheduleVersion'] = Room.currentRentScheduleVersion;
+      }
+      transaction.update(roomRef, update);
     });
   }
+
+  /// Deletes the room and its tenant link. Monthly rent stops with it.
+  Future<void> deleteRoom(String roomId) => _rooms.doc(roomId).delete();
 }

@@ -15,10 +15,17 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _nameFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+
+  /// Fields whose error may be shown. A field is added when the user leaves
+  /// it, or when Sign In / Create Account is tapped, never while the user is
+  /// still typing the first time.
+  final Set<String> _touched = {};
 
   UserRole _role = UserRole.landlord;
   bool _registerMode = false;
@@ -27,7 +34,49 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _watchFocus(_nameFocus, 'name');
+    _watchFocus(_emailFocus, 'email');
+    _watchFocus(_passwordFocus, 'password');
+  }
+
+  void _watchFocus(FocusNode node, String field) {
+    node.addListener(() {
+      if (!node.hasFocus && mounted && !_touched.contains(field)) {
+        setState(() => _touched.add(field));
+      }
+    });
+  }
+
+  String? _nameError() =>
+      _nameController.text.trim().isEmpty ? 'Full name is required.' : null;
+
+  String? _emailError() {
+    final v = _emailController.text.trim();
+    if (v.isEmpty) return 'Email is required.';
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) {
+      return 'Enter a valid email address.';
+    }
+    return null;
+  }
+
+  String? _passwordError() {
+    final v = _passwordController.text;
+    if (v.isEmpty) return 'Password is required.';
+    if (_registerMode && v.length < 6) return 'Use at least 6 characters.';
+    return null;
+  }
+
+  /// The error is only returned once the field has been touched.
+  String? _shown(String field, String? error) =>
+      _touched.contains(field) ? error : null;
+
+  @override
   void dispose() {
+    _nameFocus.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -35,7 +84,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) {
+    setState(() => _touched.addAll(const ['name', 'email', 'password']));
+    final hasErrors =
+        (_registerMode && _nameError() != null) ||
+        _emailError() != null ||
+        _passwordError() != null;
+    if (hasErrors) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please fix the highlighted fields.')),
       );
@@ -159,8 +213,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                       child: Form(
-                        key: _formKey,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -205,44 +257,40 @@ class _LoginScreenState extends State<LoginScreen> {
                             if (_registerMode) ...[
                               TextFormField(
                                 controller: _nameController,
+                                focusNode: _nameFocus,
                                 textCapitalization: TextCapitalization.words,
+                                onChanged: (_) => setState(() {}),
                                 decoration: fieldDecoration(
                                   'Full name',
                                   icon: Icons.badge_outlined,
+                                  errorText: _shown('name', _nameError()),
                                 ),
-                                validator: (value) =>
-                                    (value == null || value.trim().isEmpty)
-                                    ? 'Full name is required.'
-                                    : null,
                               ),
                               const SizedBox(height: 14),
                             ],
                             TextFormField(
                               controller: _emailController,
+                              focusNode: _emailFocus,
                               keyboardType: TextInputType.emailAddress,
                               autocorrect: false,
+                              onChanged: (_) => setState(() {}),
                               decoration: fieldDecoration(
                                 'Email',
                                 hint: 'name@example.com',
                                 icon: Icons.mail_outline,
+                                errorText: _shown('email', _emailError()),
                               ),
-                              validator: (value) {
-                                final v = value?.trim() ?? '';
-                                if (v.isEmpty) return 'Email is required.';
-                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                    .hasMatch(v)) {
-                                  return 'Enter a valid email address.';
-                                }
-                                return null;
-                              },
                             ),
                             const SizedBox(height: 14),
                             TextFormField(
                               controller: _passwordController,
+                              focusNode: _passwordFocus,
                               obscureText: _hidePassword,
+                              onChanged: (_) => setState(() {}),
                               decoration: fieldDecoration(
                                 'Password',
                                 icon: Icons.lock_outline,
+                                errorText: _shown('password', _passwordError()),
                                 suffix: IconButton(
                                   tooltip: _hidePassword
                                       ? 'Show password'
@@ -257,14 +305,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                               ),
-                              validator: (value) {
-                                final v = value ?? '';
-                                if (v.isEmpty) return 'Password is required.';
-                                if (_registerMode && v.length < 6) {
-                                  return 'Use at least 6 characters.';
-                                }
-                                return null;
-                              },
                             ),
                             if (_error != null) ...[
                               const SizedBox(height: 14),
@@ -322,6 +362,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   : () => setState(() {
                                       _registerMode = !_registerMode;
                                       _error = null;
+                                      _touched.clear();
                                     }),
                               child: Text(
                                 _registerMode

@@ -87,9 +87,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hello, Jamie'), findsOneWidget);
+    expect(find.text('Rooms'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Occupied rooms'));
+    await tester.tap(find.text('Occupied'));
     await tester.pump();
     expect(navigation.landlordTab, 1);
   });

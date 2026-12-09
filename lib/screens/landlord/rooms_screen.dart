@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../controllers/app_navigation.dart';
 import '../../controllers/rooms_controller.dart';
 import '../../models/app_user.dart';
 import '../../models/room.dart';
@@ -11,8 +12,6 @@ import '../../widgets/common.dart';
 import '../../widgets/ui_kit.dart';
 import 'room_detail_screen.dart';
 import 'room_form_screen.dart';
-
-enum _RoomFilter { all, unpaid, overdue, paid }
 
 /// Wireframe 3: Rooms Screen, with a search box and status filters.
 class RoomsScreen extends StatefulWidget {
@@ -26,23 +25,27 @@ class RoomsScreen extends StatefulWidget {
 }
 
 class _RoomsScreenState extends State<RoomsScreen> {
-  _RoomFilter _filter = _RoomFilter.all;
   String _query = '';
 
-  static const Map<_RoomFilter, String> _filterLabels = {
-    _RoomFilter.all: 'All',
-    _RoomFilter.unpaid: 'Unpaid',
-    _RoomFilter.overdue: 'Overdue',
-    _RoomFilter.paid: 'Paid',
+  static const Map<RoomsFilter, String> _filterLabels = {
+    RoomsFilter.all: 'All',
+    RoomsFilter.unpaid: 'Unpaid',
+    RoomsFilter.overdue: 'Overdue',
+    RoomsFilter.paid: 'Paid',
   };
 
-  bool _matches(Room room, DateTime now) {
+  /// "Unpaid" means every room that still has a balance (late rooms
+  /// included), so it matches the Unpaid count on the dashboard.
+  bool _statusMatches(Room room, DateTime now, RoomsFilter filter) {
     final status = room.statusAt(now);
-    final statusOk =
-        _filter == _RoomFilter.all ||
-        (_filter == _RoomFilter.paid && status == RoomStatus.paid) ||
-        (_filter == _RoomFilter.unpaid && status == RoomStatus.unpaid) ||
-        (_filter == _RoomFilter.overdue && status == RoomStatus.overdue);
+    return filter == RoomsFilter.all ||
+        (filter == RoomsFilter.paid && status == RoomStatus.paid) ||
+        (filter == RoomsFilter.unpaid && status != RoomStatus.paid) ||
+        (filter == RoomsFilter.overdue && status == RoomStatus.overdue);
+  }
+
+  bool _matches(Room room, DateTime now, RoomsFilter filter) {
+    final statusOk = _statusMatches(room, now, filter);
     final q = _query.trim().toLowerCase();
     final queryOk =
         q.isEmpty ||
@@ -82,48 +85,83 @@ class _RoomsScreenState extends State<RoomsScreen> {
   Widget _roomCard(BuildContext context, Room room, DateTime now) {
     final status = room.statusAt(now);
     return InfoCard(
-      accentColor: statusColor(status),
       onTap: () => _openDetail(context, room),
-      padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(18, 18, 10, 12),
+      child: Column(
         children: [
-          AvatarBadge(room.tenantName, size: 48),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Row(
               children: [
-                Text(
-                  room.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
+                AvatarBadge(room.tenantName, size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        roomLabel(room.name),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        room.tenantName,
+                        style: const TextStyle(color: AppTheme.muted),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  room.tenantName,
-                  style: const TextStyle(color: AppTheme.muted),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  peso(room.balance),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                  ),
-                ),
-                Text(
-                  'Due ${shortDate(room.dueDate)}',
-                  style: const TextStyle(color: AppTheme.muted, fontSize: 12.5),
-                ),
+                StatusChip(status),
               ],
             ),
           ),
-          Column(
+          const Divider(height: 30),
+          Row(
             children: [
-              StatusChip(status),
-              const SizedBox(height: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Balance',
+                      style: TextStyle(color: AppTheme.muted, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      peso(room.balance),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    room.balance > 0 ? 'Next due' : 'Paid up',
+                    style: const TextStyle(
+                      color: AppTheme.muted,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    room.balance > 0
+                        ? shortDate(room.nextDueDate)
+                        : 'Nothing due',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
               IconButton(
                 tooltip: 'Edit room',
                 icon: const Icon(
@@ -143,6 +181,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<RoomsController>();
+    final nav = context.watch<AppNavigation>();
+    final filter = nav.roomsFilter;
     final now = DateTime.now();
 
     Widget body;
@@ -157,10 +197,18 @@ class _RoomsScreenState extends State<RoomsScreen> {
         title: 'No rooms yet',
       );
     } else {
-      final visible = c.rooms.where((r) => _matches(r, now)).toList();
+      final visible = c.rooms.where((r) => _matches(r, now, filter)).toList();
+      // Rooms per filter (ignoring the search box), shown on the chips.
+      int countFor(RoomsFilter f) =>
+          c.rooms.where((r) => _statusMatches(r, now, f)).length;
       body = ContentWidth(
         child: Column(
           children: [
+            if (c.rentError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: MessageView(c.rentError!, icon: Icons.error_outline),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: TextField(
@@ -171,8 +219,23 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${c.rooms.length} room${c.rooms.length == 1 ? '' : 's'}  |  '
+                      '${peso(c.totalOutstanding)} to collect',
+                      style: const TextStyle(color: AppTheme.muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             SizedBox(
-              height: 44,
+              // Scales with the user's text size so the chips are never clipped.
+              height: MediaQuery.textScalerOf(context).scale(44),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -181,23 +244,23 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(entry.value),
-                        selected: _filter == entry.key,
+                        label: Text('${entry.value}  ${countFor(entry.key)}'),
+                        selected: filter == entry.key,
                         showCheckmark: false,
                         selectedColor: AppTheme.blueLight,
                         backgroundColor: Colors.white,
                         side: BorderSide(
-                          color: _filter == entry.key
+                          color: filter == entry.key
                               ? AppTheme.blue
                               : AppTheme.border,
                         ),
                         labelStyle: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: _filter == entry.key
+                          color: filter == entry.key
                               ? AppTheme.blue
                               : AppTheme.muted,
                         ),
-                        onSelected: (_) => setState(() => _filter = entry.key),
+                        onSelected: (_) => nav.setRoomsFilter(entry.key),
                       ),
                     ),
                 ],

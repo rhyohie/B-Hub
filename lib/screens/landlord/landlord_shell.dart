@@ -4,7 +4,10 @@ import 'package:provider/provider.dart';
 import '../../controllers/app_navigation.dart';
 import '../../controllers/rooms_controller.dart';
 import '../../models/app_user.dart';
+import '../../services/backend_repository.dart';
 import '../../services/room_repository.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/tab_transition_stack.dart';
 import 'dashboard_screen.dart';
 import 'readings_screen.dart';
 import 'reminders_screen.dart';
@@ -30,11 +33,17 @@ class _LandlordShellState extends State<LandlordShell> {
 
     return ChangeNotifierProvider<RoomsController>(
       // One shared Firestore listener for all four tabs.
-      create: (ctx) => RoomsController(_repo.watchOwnerRooms(widget.user.uid)),
+      create: (ctx) {
+        final backend = ctx.read<BackendRepository>();
+        return RoomsController(
+          _repo.watchOwnerRooms(widget.user.uid),
+          chargeRent: (room) => backend.applyMonthlyRent(room.id, room.ownerId),
+        );
+      },
       child: Scaffold(
-        // IndexedStack keeps every tab alive so typed readings are not lost
-        // when the landlord switches tabs.
-        body: IndexedStack(
+        // Every tab stays alive so typed readings are not lost when the
+        // landlord switches tabs. Switching plays a short slide and fade.
+        body: TabTransitionStack(
           index: nav.landlordTab,
           children: [
             DashboardScreen(user: widget.user, repo: _repo),
@@ -43,7 +52,11 @@ class _LandlordShellState extends State<LandlordShell> {
             RemindersScreen(ownerId: widget.user.uid),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppTheme.border)),
+          ),
+          child: NavigationBar(
           selectedIndex: nav.landlordTab,
           onDestinationSelected: nav.setLandlordTab,
           destinations: const [
@@ -68,6 +81,7 @@ class _LandlordShellState extends State<LandlordShell> {
               label: 'Reminders',
             ),
           ],
+          ),
         ),
       ),
     );

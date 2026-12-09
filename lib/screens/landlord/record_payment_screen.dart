@@ -10,7 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/ui_kit.dart';
 import '../shared/receipt_screen.dart';
 
-enum _PaymentPurpose { rent, utilities, unallocated, split }
+enum _PaymentPurpose { rent, electricity, water, split }
 
 /// Wireframe 5: Record Payment (the main transaction).
 ///
@@ -29,8 +29,8 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amount;
   late final TextEditingController _rentAmount;
-  late final TextEditingController _utilityAmount;
-  late final TextEditingController _unallocatedAmount;
+  late final TextEditingController _electricAmount;
+  late final TextEditingController _waterAmount;
   late _PaymentPurpose _purpose;
   late DateTime _date;
   String? _dateError;
@@ -41,17 +41,17 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   void initState() {
     super.initState();
     final room = widget.room;
-    _purpose = room.unallocatedBalance > 0
-        ? _PaymentPurpose.unallocated
-        : room.rentBalance > 0
+    _purpose = room.rentBalance > 0
         ? _PaymentPurpose.rent
-        : _PaymentPurpose.utilities;
+        : room.electricBalance > 0
+        ? _PaymentPurpose.electricity
+        : _PaymentPurpose.water;
     _amount = TextEditingController(
       text: _availableFor(_purpose).toStringAsFixed(2),
     );
     _rentAmount = TextEditingController();
-    _utilityAmount = TextEditingController();
-    _unallocatedAmount = TextEditingController();
+    _electricAmount = TextEditingController();
+    _waterAmount = TextEditingController();
     _date = dateOnly(DateTime.now());
   }
 
@@ -60,10 +60,10 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     switch (purpose) {
       case _PaymentPurpose.rent:
         return room.rentBalance;
-      case _PaymentPurpose.utilities:
-        return room.utilityBalance;
-      case _PaymentPurpose.unallocated:
-        return room.unallocatedBalance;
+      case _PaymentPurpose.electricity:
+        return room.electricBalance;
+      case _PaymentPurpose.water:
+        return room.waterBalance;
       case _PaymentPurpose.split:
         return room.balance;
     }
@@ -73,15 +73,15 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     if (_purpose == _PaymentPurpose.split) {
       return BalanceAllocation(
         rent: parseAmount(_rentAmount.text) ?? 0,
-        utilities: parseAmount(_utilityAmount.text) ?? 0,
-        unallocated: parseAmount(_unallocatedAmount.text) ?? 0,
+        electric: parseAmount(_electricAmount.text) ?? 0,
+        water: parseAmount(_waterAmount.text) ?? 0,
       );
     }
     final amount = parseAmount(_amount.text) ?? 0;
     return switch (_purpose) {
       _PaymentPurpose.rent => BalanceAllocation(rent: amount),
-      _PaymentPurpose.utilities => BalanceAllocation(utilities: amount),
-      _PaymentPurpose.unallocated => BalanceAllocation(unallocated: amount),
+      _PaymentPurpose.electricity => BalanceAllocation(electric: amount),
+      _PaymentPurpose.water => BalanceAllocation(water: amount),
       _PaymentPurpose.split => const BalanceAllocation(),
     };
   }
@@ -90,8 +90,8 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   void dispose() {
     _amount.dispose();
     _rentAmount.dispose();
-    _utilityAmount.dispose();
-    _unallocatedAmount.dispose();
+    _electricAmount.dispose();
+    _waterAmount.dispose();
     super.dispose();
   }
 
@@ -208,15 +208,15 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     final room = widget.room;
     final purposes = <_PaymentPurpose>[
       if (room.rentBalance > 0) _PaymentPurpose.rent,
-      if (room.utilityBalance > 0) _PaymentPurpose.utilities,
-      if (room.unallocatedBalance > 0) _PaymentPurpose.unallocated,
+      if (room.electricBalance > 0) _PaymentPurpose.electricity,
+      if (room.waterBalance > 0) _PaymentPurpose.water,
       _PaymentPurpose.split,
     ];
 
     String purposeLabel(_PaymentPurpose purpose) => switch (purpose) {
       _PaymentPurpose.rent => 'Rent',
-      _PaymentPurpose.utilities => 'Utilities',
-      _PaymentPurpose.unallocated => 'Previous unallocated balance',
+      _PaymentPurpose.electricity => 'Electricity',
+      _PaymentPurpose.water => 'Water',
       _PaymentPurpose.split => 'Split payment',
     };
 
@@ -264,13 +264,14 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                       ),
                       const Divider(height: 24),
                       KeyValueRow('Rent due', peso(room.rentBalance)),
-                      KeyValueRow('Utilities due', peso(room.utilityBalance)),
-                      if (room.unallocatedBalance > 0)
+                      if (room.electricBalance > 0)
                         KeyValueRow(
-                          'Previous unallocated balance',
-                          peso(room.unallocatedBalance),
+                          'Electricity due',
+                          peso(room.electricBalance),
                         ),
-                      KeyValueRow('Due date', shortDate(room.dueDate)),
+                      if (room.waterBalance > 0)
+                        KeyValueRow('Water due', peso(room.waterBalance)),
+                      KeyValueRow('Due date', shortDate(room.nextDueDate)),
                     ],
                   ),
                 ),
@@ -329,16 +330,15 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
                     available: room.rentBalance,
                   ),
                   _splitAmountField(
-                    controller: _utilityAmount,
-                    label: 'Utility payment (PHP)',
-                    available: room.utilityBalance,
+                    controller: _electricAmount,
+                    label: 'Electricity payment (PHP)',
+                    available: room.electricBalance,
                   ),
-                  if (room.unallocatedBalance > 0)
-                    _splitAmountField(
-                      controller: _unallocatedAmount,
-                      label: 'Previous balance payment (PHP)',
-                      available: room.unallocatedBalance,
-                    ),
+                  _splitAmountField(
+                    controller: _waterAmount,
+                    label: 'Water payment (PHP)',
+                    available: room.waterBalance,
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Payment total: ${peso(_allocation.total)}',
